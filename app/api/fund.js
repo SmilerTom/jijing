@@ -2533,10 +2533,10 @@ export const fetchFundValuationRanking = async (sort = 3, order = 'desc', page =
 };
 
 /**
- * 按近 1 月涨幅从高到低的基金。接口不允许跨域读取，只能用脚本方式加载，结果在 window.rankData
- * @param {boolean} full true 取全市场（约 1.8 万只、3MB），false 只取前 1000 名
+ * 按涨幅从高到低的基金。接口不允许跨域读取，只能用脚本方式加载，结果在 window.rankData
+ * @param {string} sc 接口排序字段，取该项前 1000 名；'all' 取全市场（约 1.8 万只、3MB）
  */
-export const fetchFundRanking = (full) =>
+export const fetchFundRanking = (sc) =>
   new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const finish = (settle) => {
@@ -2553,7 +2553,7 @@ export const fetchFundRanking = (full) =>
       else fail();
     };
     script.onerror = fail;
-    script.src = `https://fund.eastmoney.com/data/FundGuideapi.aspx?dt=0&ft=&sd=&ed=&sc=1y&st=desc&pi=1&pn=${full ? 30000 : 1000}&zf=diy&sh=list`;
+    script.src = `https://fund.eastmoney.com/data/FundGuideapi.aspx?dt=0&ft=&sd=&ed=&sc=${sc === 'all' ? '1y' : sc}&st=desc&pi=1&pn=${sc === 'all' ? 30000 : 1000}&zf=diy&sh=list`;
     document.body.appendChild(script);
   });
 

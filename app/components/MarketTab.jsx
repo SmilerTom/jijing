@@ -76,7 +76,7 @@ function FundDetailDialog({ cardDialogRow, getFundCardProps, setCardDialogRow })
   );
 }
 
-export default function MarketTab({ onAddFund, getFundCardProps, isActive }) {
+export default function MarketTab({ onAddFund, getFundCardProps, isActive, sessionDate }) {
   const [detailFund, setDetailFund] = useState(null);
   const [detailFundExtra, setDetailFundExtra] = useState(null);
   const [pageIndex, setPageIndex] = useState(1);
@@ -275,9 +275,16 @@ export default function MarketTab({ onAddFund, getFundCardProps, isActive }) {
     <div className="market-tab-container flex flex-col min-h-[60vh]">
       <MonthlyTopFunds
         isActive={isActive}
+        sessionDate={sessionDate}
         onAddFund={onAddFund}
         onOpenFund={(fund) =>
-          setDetailFund({ bzdm: fund.code, jjjc: fund.name, dwjz: fund.nav, gxrq: fund.date, jzzzl: fund.day })
+          setDetailFund({
+            bzdm: fund.code,
+            jjjc: fund.name,
+            dwjz: fund.nav,
+            gxrq: fund.date,
+            jzzzl: fund.day ?? fund.navDay
+          })
         }
       />
       {!user ? (

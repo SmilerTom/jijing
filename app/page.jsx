@@ -5490,6 +5490,7 @@ export default function HomePage() {
                 onAddFund={handleMarketTabAddFund}
                 getFundCardProps={getFundCardPropsForRow}
                 isActive={mainTab === 'market'}
+                sessionDate={sessionDate}
               />
             </div>
           )}
