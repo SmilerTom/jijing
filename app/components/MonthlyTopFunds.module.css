@@ -78,7 +78,28 @@
   text-align: left;
   white-space: normal;
 }
-.table .month {
+.table th button {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 32px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.table th button:hover {
+  color: var(--text);
+}
+.table th.sorted,
+.table th.sorted button:hover {
+  color: var(--danger);
+  font-weight: 700;
+}
+.table td.sorted {
   font-size: 15px;
   font-weight: 700;
 }
@@ -143,6 +164,7 @@
   font-size: 13px;
 }
 .choices button:focus-visible,
+.table th button:focus-visible,
 .name:focus-visible,
 .add:focus-visible,
 .foot button:focus-visible,
@@ -158,11 +180,16 @@
   color: var(--muted);
   font-size: 12px;
 }
+.note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .empty {
   margin: 12px 0;
   color: var(--muted);
 }
-/* 窄屏放不下时先收起近 3 月，保留近 1 年方便看是不是只涨了这一阵 */
+/* 窄屏放不下五列：名称单独一行，涨跌幅排在下一行 */
 @container (max-width: 480px) {
   .choices {
     flex-wrap: nowrap;
@@ -176,8 +203,38 @@
     padding: 0;
     white-space: nowrap;
   }
-  .table th:nth-child(3),
-  .table td:nth-child(3) {
+  .table tr {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 8px 0;
+    border-top: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+  }
+  .table thead tr {
+    padding: 0;
+    border-top: 0;
+  }
+  .table td,
+  .table td:first-child,
+  .table th {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .table thead th:first-child,
+  .table thead th:last-child {
     display: none;
+  }
+  .table td:first-child {
+    grid-column: 1 / 5;
+    grid-row: 1;
+  }
+  .table td:last-child {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  .table td:not(:first-child, :last-child) {
+    padding-top: 4px;
+    font-size: 13px;
   }
 }
