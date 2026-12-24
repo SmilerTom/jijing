@@ -7,6 +7,7 @@ import { storageStore } from '../stores';
 import { withRetry } from '../lib/asyncHelper';
 import { getQueryClient } from '../lib/get-query-client';
 import { getFreshQueryData } from '../lib/fundRefreshCache.mjs';
+import { parseRankedFunds } from '../lib/fundRanking.mjs';
 import { hasFundEstimate } from '../lib/fundValuation.mjs';
 import * as qk from '../lib/query-keys';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -2530,6 +2531,31 @@ export const fetchFundValuationRanking = async (sort = 3, order = 'desc', page =
   // 保持与原 JSONP 返回结构一致：{ Data: { list: [...], ... } }
   return { Data: data.data };
 };
+
+/**
+ * 按近 1 月涨幅从高到低的基金。接口不允许跨域读取，只能用脚本方式加载，结果在 window.rankData
+ * @param {boolean} full true 取全市场（约 1.8 万只、3MB），false 只取前 1000 名
+ */
+export const fetchFundRanking = (full) =>
+  new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const finish = (settle) => {
+      clearTimeout(timer);
+      script.remove();
+      settle();
+    };
+    const fail = () => finish(() => reject(new Error('加载涨幅榜失败')));
+    const timer = setTimeout(fail, 40000);
+    script.onload = () => {
+      const rows = parseRankedFunds(window.rankData?.datas);
+      window.rankData = undefined;
+      if (rows.length) finish(() => resolve(rows));
+      else fail();
+    };
+    script.onerror = fail;
+    script.src = `https://fund.eastmoney.com/data/FundGuideapi.aspx?dt=0&ft=&sd=&ed=&sc=1y&st=desc&pi=1&pn=${full ? 30000 : 1000}&zf=diy&sh=list`;
+    document.body.appendChild(script);
+  });
 
 /**
  * 查询当前用户今日 OCR 剩余可用次数
