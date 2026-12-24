@@ -28,6 +28,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import MobileFundCardDrawer from './MobileFundCardDrawer';
 import FundCard from './FundCard';
+import MonthlyTopFunds from './MonthlyTopFunds';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -272,6 +273,13 @@ export default function MarketTab({ onAddFund, getFundCardProps, isActive }) {
 
   return (
     <div className="market-tab-container flex flex-col min-h-[60vh]">
+      <MonthlyTopFunds
+        isActive={isActive}
+        onAddFund={onAddFund}
+        onOpenFund={(fund) =>
+          setDetailFund({ bzdm: fund.code, jjjc: fund.name, dwjz: fund.nav, gxrq: fund.date, jzzzl: fund.day })
+        }
+      />
       {!user ? (
         <div className="flex-1 w-full flex flex-col items-center justify-start sm:justify-center px-4 pt-4 pb-12 sm:p-6 my-0">
           <motion.div

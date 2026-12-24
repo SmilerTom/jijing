@@ -12,6 +12,7 @@ export const fundHoldingsQuotes = (fundCode, quoteKey = '') => [
 ];
 
 export const marketIndices = () => ['marketIndices'];
+export const fundRanking = (full) => ['fundRanking', full ? 'all' : 'top'];
 export const shanghaiIndexDate = () => ['shanghaiIndexDate'];
 
 /** @param {string} fundCode */
