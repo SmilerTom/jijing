@@ -37,8 +37,8 @@ import styles from './DailyBrief.module.css';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isTrading = (date) => isTradingDay(dayjs(date));
-const money = (value) =>
-  `${value >= 0 ? '+' : '−'}¥${Math.abs(value).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`;
+const money = (value, digits = 0) =>
+  `${value >= 0 ? '+' : '−'}¥${Math.abs(value).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 const signed = (value, digits = 2) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(digits)}%`;
 const percent = (value) => `${Math.round(value * 100)}%`;
 const boardHref = (fund) =>
@@ -123,7 +123,8 @@ function ExposureView({ exposure, driver, masked }) {
 }
 
 /**
- * 默认只显示今天要做什么，其余内容点按钮才展开；当日盈亏在下面的资产卡片里，这里不重复。
+ * 默认只显示当日总收益和今天要做什么，其余内容点按钮才展开。
+ * 当日总收益合计全部账本，切换分组也不变；下面资产卡片里的只算当前分组。
  * rows 是当前列表的行数据：列表里有的基金才能从建议直接打开详情，保证详情里的持仓口径与列表一致。
  * sessionDate 为空表示今天还没开盘或休市，此时建议只按正式净值算。
  */
@@ -317,6 +318,7 @@ export default function DailyBrief({
       fund,
       amount,
       profitToday: todayBooks.length ? todayBooks.reduce((sum, profit) => sum + profit.profitToday, 0) : null,
+      baseToday: todayBooks.reduce((sum, profit) => sum + profit.baseToday, 0),
       sector: sectorKeyword(sectorOf(fund.code)),
       stocks: stockData?.holdings || []
     };
@@ -339,7 +341,8 @@ export default function DailyBrief({
   });
 
   const profits = rows.filter((row) => row.profitToday !== null);
-  const totalToday = profits.reduce((sum, row) => sum + row.profitToday, 0);
+  const totalToday = Math.round(profits.reduce((sum, row) => sum + row.profitToday, 0) * 100) / 100;
+  const baseToday = profits.reduce((sum, row) => sum + row.baseToday, 0);
   const driver = [...profits]
     .filter((row) => Math.sign(row.profitToday) === Math.sign(totalToday) && row.profitToday !== 0)
     .sort((a, b) => Math.abs(b.profitToday) - Math.abs(a.profitToday))[0];
@@ -393,6 +396,19 @@ export default function DailyBrief({
 
   return (
     <section className={cn('glass', styles.brief)} aria-labelledby="daily-brief-title">
+      <p className={styles.total}>
+        当日总收益
+        {profits.length === 0 ? (
+          <b>—</b>
+        ) : masked ? (
+          <b>******</b>
+        ) : (
+          <span className={totalToday > 0 ? 'up' : totalToday < 0 ? 'down' : ''}>
+            <b>{totalToday === 0 ? '¥0.00' : money(totalToday, 2)}</b>
+            {baseToday > 0 && totalToday !== 0 ? signed((totalToday / baseToday) * 100) : null}
+          </span>
+        )}
+      </p>
       <TodaySignals
         funds={positions}
         useEstimate={Boolean(sessionDate)}
