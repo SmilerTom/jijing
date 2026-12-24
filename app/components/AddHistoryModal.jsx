@@ -132,8 +132,8 @@ export default function AddHistoryModal({ fund, onClose, onConfirm }) {
                 gap: 6,
                 padding: '6px 10px',
                 borderRadius: 8,
-                border: type === 'buy' ? '1px solid var(--primary)' : '1px solid var(--border)',
-                background: type === 'buy' ? 'rgba(34,211,238,0.08)' : 'transparent',
+                border: type === 'buy' ? '1px solid var(--trade-buy)' : '1px solid var(--border)',
+                background: type === 'buy' ? 'color-mix(in srgb, var(--trade-buy) 8%, transparent)' : 'transparent',
                 cursor: 'pointer',
                 fontSize: '13px'
               }}
@@ -144,7 +144,7 @@ export default function AddHistoryModal({ fund, onClose, onConfirm }) {
                 value="buy"
                 checked={type === 'buy'}
                 onChange={(e) => setType(e.target.value)}
-                style={{ accentColor: 'var(--primary)' }}
+                style={{ accentColor: 'var(--trade-buy)' }}
               />
               <span>买入</span>
             </label>
@@ -157,8 +157,8 @@ export default function AddHistoryModal({ fund, onClose, onConfirm }) {
                 gap: 6,
                 padding: '6px 10px',
                 borderRadius: 8,
-                border: type === 'sell' ? '1px solid var(--danger)' : '1px solid var(--border)',
-                background: type === 'sell' ? 'rgba(248,113,113,0.08)' : 'transparent',
+                border: type === 'sell' ? '1px solid var(--trade-sell)' : '1px solid var(--border)',
+                background: type === 'sell' ? 'color-mix(in srgb, var(--trade-sell) 8%, transparent)' : 'transparent',
                 cursor: 'pointer',
                 fontSize: '13px'
               }}
@@ -169,7 +169,7 @@ export default function AddHistoryModal({ fund, onClose, onConfirm }) {
                 value="sell"
                 checked={type === 'sell'}
                 onChange={(e) => setType(e.target.value)}
-                style={{ accentColor: 'var(--danger)' }}
+                style={{ accentColor: 'var(--trade-sell)' }}
               />
               <span>卖出</span>
             </label>
@@ -195,13 +195,15 @@ export default function AddHistoryModal({ fund, onClose, onConfirm }) {
         </div>
 
         <div className="form-group" style={{ marginBottom: 24 }}>
-          <label className="label">
+          <label className="label" htmlFor="history-amount">
             金额 <span style={{ color: 'var(--danger)' }}>*</span>
           </label>
           <input
+            id="history-amount"
             type="number"
             inputMode="decimal"
             className="input"
+            style={{ width: '100%' }}
             value={amount}
             onChange={handleAmountChange}
             placeholder="0.00"

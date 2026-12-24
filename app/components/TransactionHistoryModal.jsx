@@ -134,7 +134,8 @@ export default function TransactionHistoryModal({
             flexShrink: 0,
             display: 'flex',
             justifyContent: 'space-between',
-            alignItems: 'center'
+            alignItems: 'center',
+            gap: 12
           }}
         >
           <div>
@@ -148,7 +149,7 @@ export default function TransactionHistoryModal({
           <button
             className="button primary"
             onClick={onAddHistory}
-            style={{ fontSize: '12px', padding: '4px 12px', height: 'auto', width: '80px' }}
+            style={{ fontSize: '12px', padding: '4px 12px', height: 32, flexShrink: 0, whiteSpace: 'nowrap' }}
           >
             添加记录
           </button>
@@ -169,7 +170,7 @@ export default function TransactionHistoryModal({
                         style={{
                           fontWeight: 600,
                           fontSize: '14px',
-                          color: item.type === 'buy' ? 'var(--primary)' : 'var(--danger)'
+                          color: item.type === 'buy' ? 'var(--trade-buy)' : 'var(--trade-sell)'
                         }}
                       >
                         {item.type === 'buy' ? '买入' : '卖出'}
@@ -220,7 +221,7 @@ export default function TransactionHistoryModal({
                         style={{
                           fontWeight: 600,
                           fontSize: '14px',
-                          color: item.type === 'buy' ? 'var(--primary)' : 'var(--danger)'
+                          color: item.type === 'buy' ? 'var(--trade-buy)' : 'var(--trade-sell)'
                         }}
                       >
                         {item.type === 'buy' ? '买入' : '卖出'}

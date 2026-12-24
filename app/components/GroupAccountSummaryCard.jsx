@@ -229,7 +229,7 @@ export default function GroupAccountSummaryCard({
           <div className="muted" style={{ fontSize: 12, marginBottom: 2 }}>
             账户资产
           </div>
-          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+          <div style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
             {masked ? <span className="mask-text">******</span> : formatAmountPlain(totalAsset ?? 0, 2)}
           </div>
         </div>
@@ -244,7 +244,7 @@ export default function GroupAccountSummaryCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span
               className={holdingTone.className}
-              style={{ fontSize: 16, fontWeight: 700, fontFamily: 'var(--font-mono)', color: holdingTone.color }}
+              style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: holdingTone.color }}
             >
               {masked ? <span className="mask-text">******</span> : formatSignedAmount(holdingReturn ?? 0, 2)}
             </span>
@@ -271,12 +271,12 @@ export default function GroupAccountSummaryCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <span
               className={accountTone.className}
-              style={{ fontSize: 16, fontWeight: 700, fontFamily: 'var(--font-mono)', color: accountTone.color }}
+              style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: accountTone.color }}
             >
               {masked ? (
                 <span className="mask-text">******</span>
               ) : !hasAnyTodayData ? (
-                '--'
+                '—'
               ) : (
                 formatSignedAmount(accountReturn ?? 0, 2)
               )}

@@ -107,13 +107,19 @@ export const normalizeSignalLog = (log) => ({
   decisions: isObject(log) && isArray(log.decisions) ? log.decisions : []
 });
 
-/** 记录一次触发；同类提示 5 天内只记一次，避免同一波行情被反复计数 */
-export function recordSignal(log, { status, date, nav, estimated = false }) {
+/**
+ * 记录一次触发；同类提示 5 天内只记一次，避免同一波行情被反复计数。
+ * 跟趋势的建议在用户操作前会一直挂着，since 是这一轮开始的日子，同一轮也只记一次。
+ */
+export function recordSignal(log, { status, date, nav, estimated = false, since = null }) {
   const current = normalizeSignalLog(log);
   if (!SIGNAL_STATUSES.includes(status) || !date || !(nav > 0)) return current;
-  const repeat = current.signals.some(
-    (item) => item.status === status && dayNumber(date) - dayNumber(item.date) < SIGNAL_REPEAT_DAYS
-  );
+  const last = current.signals.at(-1);
+  const repeat =
+    (since !== null && last?.status === status && last.date >= since) ||
+    current.signals.some(
+      (item) => item.status === status && dayNumber(date) - dayNumber(item.date) < SIGNAL_REPEAT_DAYS
+    );
   if (repeat) return current;
   return {
     ...current,

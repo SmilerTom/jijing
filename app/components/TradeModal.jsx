@@ -279,8 +279,10 @@ export default function TradeModal({ type, fund, holding, onClose, onConfirm, pe
             <div style={{ fontSize: '14px' }}>
               <div className="trade-confirm-card">
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span className="muted">基金名称</span>
-                  <span style={{ fontWeight: 600 }}>{fund?.name}</span>
+                  <span className="muted" style={{ flexShrink: 0 }}>
+                    基金名称
+                  </span>
+                  <span style={{ fontWeight: 600, textAlign: 'right' }}>{fund?.name}</span>
                 </div>
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
                   <span className="muted">买入金额</span>
@@ -366,7 +368,7 @@ export default function TradeModal({ type, fund, holding, onClose, onConfirm, pe
                   className="button queue-button"
                   onClick={handleFinalConfirm}
                   disabled={loadingPrice}
-                  style={{ flex: 1, background: 'var(--primary)', opacity: loadingPrice ? 0.6 : 1 }}
+                  style={{ flex: 1, background: 'var(--trade-buy)', opacity: loadingPrice ? 0.6 : 1 }}
                 >
                   {loadingPrice ? '请稍候' : price ? '确认买入' : '加入待处理队列'}
                 </button>
@@ -376,8 +378,10 @@ export default function TradeModal({ type, fund, holding, onClose, onConfirm, pe
             <div style={{ fontSize: '14px' }}>
               <div className="trade-confirm-card">
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span className="muted">基金名称</span>
-                  <span style={{ fontWeight: 600 }}>{fund?.name}</span>
+                  <span className="muted" style={{ flexShrink: 0 }}>
+                    基金名称
+                  </span>
+                  <span style={{ fontWeight: 600, textAlign: 'right' }}>{fund?.name}</span>
                 </div>
                 <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
                   <span className="muted">卖出份额</span>
@@ -404,7 +408,7 @@ export default function TradeModal({ type, fund, holding, onClose, onConfirm, pe
                   style={{ justifyContent: 'space-between', marginBottom: 8, paddingTop: 8 }}
                 >
                   <span className="muted">预计回款</span>
-                  <span style={{ color: 'var(--danger)', fontWeight: 700 }}>
+                  <span style={{ color: 'var(--trade-sell)', fontWeight: 700 }}>
                     {loadingPrice ? '计算中...' : price ? `${formatMoney(estimatedReturn)}` : '待计算'}
                   </span>
                 </div>
@@ -463,7 +467,7 @@ export default function TradeModal({ type, fund, holding, onClose, onConfirm, pe
                   className="button queue-button"
                   onClick={handleFinalConfirm}
                   disabled={loadingPrice}
-                  style={{ flex: 1, background: 'var(--danger)', opacity: loadingPrice ? 0.6 : 1 }}
+                  style={{ flex: 1, background: 'var(--trade-sell)', opacity: loadingPrice ? 0.6 : 1 }}
                 >
                   {loadingPrice ? '请稍候' : price ? '确认卖出' : '加入待处理队列'}
                 </button>

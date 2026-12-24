@@ -1,11 +1,14 @@
 'use client';
 
 import { Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import FundTradingBoard from './FundTradingBoard';
 import styles from './page.module.css';
+
+// 持仓和规则都在本机存储里，服务器上读不到，只在浏览器里渲染
+const FundTradingBoard = dynamic(() => import('./FundTradingBoard'), { ssr: false });
 
 const DEFAULT_FUND_ID = '017811';
 const DEFAULT_FUND_NAME = '东方人工智能主题混合 C';

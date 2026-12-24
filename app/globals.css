@@ -33,6 +33,9 @@ html {
   --accent: #60a5fa;
   --success: #34d399;
   --danger: #f87171;
+  /* 买入 / 卖出：蓝与琥珀，避开红涨绿跌 */
+  --trade-buy: #60a5fa;
+  --trade-sell: #fbbf24;
   --border: #1f2937;
   --table-pinned-header-bg: #2a394b;
   --table-row-hover-bg: #2a394b;
@@ -120,6 +123,8 @@ html {
   --accent: #2563eb;
   --success: #059669;
   --danger: #dc2626;
+  --trade-buy: #2563eb;
+  --trade-sell: #92600a;
   --border: #e2e8f0;
   --table-pinned-header-bg: #e2e8f0;
   --table-row-hover-bg: #e2e8f0;
@@ -676,6 +681,31 @@ body::before {
   color: var(--muted);
 }
 
+.trade-tag {
+  --tone: var(--muted);
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.trade-tag[data-tone='buy'] {
+  --tone: var(--trade-buy);
+}
+
+.trade-tag[data-tone='sell'] {
+  --tone: var(--trade-sell);
+}
+
+[data-theme='light'] .trade-tag {
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
@@ -813,6 +843,7 @@ body::before {
   .navbar-add-fund {
     display: flex;
     width: 0 !important;
+    height: 0;
     min-width: 0 !important;
     flex: 0 0 0 !important;
     opacity: 0;
@@ -869,6 +900,7 @@ body::before {
     display: flex !important;
     max-width: 100% !important;
     width: 100% !important;
+    height: auto;
     flex: 1 !important;
     margin-top: 0 !important;
     opacity: 1;
@@ -2203,6 +2235,27 @@ html::-webkit-scrollbar-thumb:active,
     align-items: center !important;
   }
 
+  .filter-bar .sort-group,
+  .filter-bar .sort-items {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .filter-bar .chips {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .filter-bar .chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-bar .chip {
+    flex-shrink: 0;
+  }
+
   .tabs {
     width: 100%;
     justify-content: flex-start;
@@ -2866,8 +2919,7 @@ html::-webkit-scrollbar-thumb:active,
   border-radius: 28px;
   padding: 2px;
   box-sizing: border-box;
-  /* 背景色参考 Drawer（drawer-content-theme）：更通透的毛玻璃效果 */
-  background: rgba(15, 23, 42, 0.35);
+  background: rgba(15, 23, 42, 0.86);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3237,9 +3289,9 @@ html::-webkit-scrollbar-thumb:active,
   box-shadow: 0 4px 24px rgba(15, 23, 42, 0.12);
 }
 
-/* Drawer 内容玻璃拟态：与 Dialog 统一的毛玻璃效果（更通透） */
+/* Drawer 内容玻璃拟态：与 Dialog 统一的毛玻璃效果 */
 .drawer-content-theme {
-  background: rgba(15, 23, 42, 0);
+  background: rgba(15, 23, 42, 0.94);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-color: rgba(148, 163, 184, 0.45);
@@ -3254,6 +3306,7 @@ html::-webkit-scrollbar-thumb:active,
 
 /* shadcn Dialog：符合项目规范(ui-ux-pro-max)，适配亮/暗主题，略微玻璃拟态 */
 [data-slot='dialog-content'] {
+  background: rgba(15, 23, 42, 0.94);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -3378,17 +3431,17 @@ html::-webkit-scrollbar-thumb:active,
   border-color: rgba(255, 255, 255, 0.95);
 }
 
-/* 亮色主题：定投按钮（使用 accent 蓝区分加仓的 primary 青） */
+/* 亮色主题：定投按钮（使用 primary 青区分加仓的买入蓝） */
 [data-theme='light'] .dca-btn {
-  background: rgba(37, 99, 235, 0.1);
-  border: 1px solid var(--accent);
-  color: var(--accent);
+  background: rgba(8, 145, 178, 0.1);
+  border: 1px solid var(--primary);
+  color: var(--primary);
 }
 
 [data-theme='light'] .dca-btn:hover {
-  background: rgba(37, 99, 235, 0.16);
-  border-color: var(--accent);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);
+  background: rgba(8, 145, 178, 0.16);
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(8, 145, 178, 0.2);
 }
 
 /* TradeModal 基础样式 */
@@ -3818,8 +3871,8 @@ html::-webkit-scrollbar-thumb:active,
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 999px;
-  background: rgba(34, 197, 94, 0.15);
-  color: #4ade80;
+  background: color-mix(in srgb, var(--trade-buy) 14%, transparent);
+  color: var(--trade-buy);
 }
 
 .tx-history-pending-status {
@@ -3842,11 +3895,6 @@ html::-webkit-scrollbar-thumb:active,
 [data-theme='light'] .tx-history-modal .tx-history-pending-item {
   background: rgba(217, 119, 6, 0.12);
   border-color: rgba(217, 119, 6, 0.35);
-}
-
-[data-theme='light'] .tx-history-modal .tx-history-dca-badge {
-  background: rgba(5, 150, 105, 0.15);
-  color: #059669;
 }
 
 [data-theme='light'] .tx-history-modal .tx-history-pending-status {

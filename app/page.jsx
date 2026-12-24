@@ -31,8 +31,6 @@ import RefreshButton from './components/RefreshButton';
 const UpdateChecker = dynamic(() => import('./components/UpdateChecker'), { ssr: false });
 import MarketIndexAccordion from './components/MarketIndexAccordion';
 import DailyBrief from './components/DailyBrief';
-import TodaySignals from './components/TodaySignals';
-import { mergeHeldPositions } from './board_calculator/decision.mjs';
 import githubImg from './assets/github.svg';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import { getAllValuationSeries, clearFund } from './lib/valuationTimeseries';
@@ -492,7 +490,7 @@ export default function HomePage() {
   const shouldShowGroupFundSearch = isMobile ? showGroupFundSearchMobile : showGroupFundSearchPc;
 
   // 交易日检测（抽离到 useTradingDay）
-  const { isTradingDay, isMarketOpenNow } = useTradingDay();
+  const { isTradingDay, isMarketOpenNow, sessionDate } = useTradingDay();
 
   const activeGroupId =
     currentTab !== 'all' &&
@@ -503,7 +501,7 @@ export default function HomePage() {
       : null;
 
   // 计算持仓收益（抽离至自定义 Hook 管理）
-  const { getHoldingProfit } = useHoldingProfit({ activeGroupId, isMarketOpenNow });
+  const { getHoldingProfit } = useHoldingProfit({ activeGroupId, sessionDate });
 
   const {
     groupsWithHoldings,
@@ -514,8 +512,6 @@ export default function HomePage() {
     summaryHoldingSourceGroupByCode,
     summaryCardItems
   } = useSummaryCalculations({ currentTab, setCurrentTab, getHoldingProfit });
-
-  const heldPositions = useMemo(() => mergeHeldPositions(holdings, groupHoldings), [holdings, groupHoldings]);
 
   const getHoldingProfitForTab = useCallback(
     (fund, holding) => {
@@ -1379,8 +1375,8 @@ export default function HomePage() {
       const costNavValue = holding && isNumber(holding.cost) ? holding.cost : null;
       const costNav = costNavValue == null ? '—' : Number(costNavValue).toFixed(4);
       const todayProfitPercent =
-        profitToday != null && profit?.principalToday > 0
-          ? `${profitToday > 0 ? '+' : profitToday < 0 ? '-' : ''}${Math.abs((profitToday / profit.principalToday) * 100).toFixed(2)}%`
+        profitToday != null && profit.baseToday > 0
+          ? `${profitToday > 0 ? '+' : profitToday < 0 ? '-' : ''}${Math.abs((profitToday / profit.baseToday) * 100).toFixed(2)}%`
           : '';
 
       const latestNavDateStr = isString(f.jzrq) ? f.jzrq : '';
@@ -4455,6 +4451,7 @@ export default function HomePage() {
         fundCode: fund.code,
         fallbackFund: fund,
         todayStr,
+        sessionDate,
         currentTab,
         favorites,
         dcaPlans: dcaPlansForTab,
@@ -4501,6 +4498,7 @@ export default function HomePage() {
     },
     [
       todayStr,
+      sessionDate,
       currentTab,
       favorites,
       dcaPlansForTab,
@@ -4852,12 +4850,18 @@ export default function HomePage() {
             />
           )}
           <div style={{ display: mainTab === 'home' ? 'contents' : 'none' }}>
+            {/* 顶栏是 fixed，大盘指数关闭时由这里让出它的高度，否则简报标题会被压住 */}
+            {!shouldShowMarketIndex && <div style={{ height: navbarHeight }} />}
             <DailyBrief
               funds={funds}
               holdings={holdings}
               groupHoldings={groupHoldings}
               getHoldingProfit={getHoldingProfit}
+              sessionDate={sessionDate}
               masked={maskAmounts}
+              // 汇总页没有列表，持仓来源不唯一，不从这里打开可编辑的详情
+              rows={currentTab === SUMMARY_TAB_ID ? [] : pcFundTableData}
+              getFundCardProps={getFundCardPropsForRow}
             />
             <div className="grid">
               <div className="col-12">
@@ -4866,7 +4870,6 @@ export default function HomePage() {
                   className="filter-bar"
                   style={{
                     top: `calc(${navbarHeight}px + var(--market-index-height, 0px))`,
-                    marginTop: !shouldShowMarketIndex ? navbarHeight : 0,
                     marginBottom: 8,
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -5037,7 +5040,11 @@ export default function HomePage() {
                           </AnimatePresence>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <button className="icon-button add-group-btn" onClick={() => setGroupModalOpen(true)}>
+                              <button
+                                className="icon-button add-group-btn"
+                                aria-label="新增分组"
+                                onClick={() => setGroupModalOpen(true)}
+                              >
                                 <PlusIcon width="16" height="16" />
                               </button>
                             </TooltipTrigger>
@@ -5051,7 +5058,11 @@ export default function HomePage() {
                     {groups.length > 0 && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button className="icon-button manage-groups-btn" onClick={() => setGroupManageOpen(true)}>
+                          <button
+                            className="icon-button manage-groups-btn"
+                            aria-label="管理分组"
+                            onClick={() => setGroupManageOpen(true)}
+                          >
                             <SortIcon width="16" height="16" />
                           </button>
                         </TooltipTrigger>
@@ -5083,6 +5094,8 @@ export default function HomePage() {
                         <TooltipTrigger asChild>
                           <button
                             className={`icon-button ${viewMode === 'card' ? 'active' : ''}`}
+                            aria-label="卡片视图"
+                            aria-pressed={viewMode === 'card'}
                             onClick={() => {
                               applyViewMode('card');
                             }}
@@ -5105,6 +5118,8 @@ export default function HomePage() {
                         <TooltipTrigger asChild>
                           <button
                             className={`icon-button ${viewMode === 'list' ? 'active' : ''}`}
+                            aria-label="表格视图"
+                            aria-pressed={viewMode === 'list'}
                             onClick={() => {
                               applyViewMode('list');
                             }}
@@ -5299,7 +5314,6 @@ export default function HomePage() {
                     )}
                     {currentTab !== SUMMARY_TAB_ID && (
                       <>
-                        <TodaySignals funds={displayFunds} positions={heldPositions} masked={maskAmounts} />
                         {shouldShowGroupFundSearch && (
                           <SearchFund value={groupFundSearchTerm} onSearch={(next) => setGroupFundSearchTerm(next)} />
                         )}

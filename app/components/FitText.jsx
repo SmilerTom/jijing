@@ -35,16 +35,13 @@ export default function FitText({
     if (!Number.isFinite(containerWidth) || containerWidth <= 0) return;
 
     // 先恢复到最大字号再测量，确保在「未缩放」状态下取到真实内容宽度
-    content.style.fontSize = `${maxFontSize}px`;
-
-    const contentWidth = content.scrollWidth;
-    if (contentWidth <= 0) return;
     let size = maxFontSize;
-    if (contentWidth > containerWidth) {
-      size = (containerWidth / contentWidth) * maxFontSize;
-      size = Math.max(minFontSize, Math.min(maxFontSize, size));
-    }
     content.style.fontSize = `${size}px`;
+    // 正文字体带光学字号，缩小后字宽不是等比变窄，只算一次末位会被裁掉，所以缩完再量，最多三次
+    for (let i = 0; i < 3 && size > minFontSize && content.scrollWidth > containerWidth; i++) {
+      size = Math.max(minFontSize, (containerWidth / content.scrollWidth) * size);
+      content.style.fontSize = `${size}px`;
+    }
   }, [maxFontSize, minFontSize]);
 
   useLayoutEffect(() => {

@@ -3298,7 +3298,7 @@ const PcFundTable = memo(function PcFundTable({
   );
 });
 
-function FundDetailDialog({ blockDialogClose, cardDialogRow, getFundCardProps, setCardDialogRow }) {
+export function FundDetailDialog({ blockDialogClose, cardDialogRow, getFundCardProps, setCardDialogRow }) {
   const isAnySubModalOpen = useModalStore(
     (s) =>
       s.dataSourceModal.open ||

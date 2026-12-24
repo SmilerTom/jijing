@@ -19,6 +19,7 @@ export const DEFAULTS = {
   timeoutDays: 60,
   trend: false, // 趋势过滤：均线向上时不卖出
   trendLookback: 20,
+  panic: 0, // 顺势：走弱后跌得比平常急多少倍时先买回，弹回 10 日均线再减，0 = 关
   stop: 0, // 风控：从跟踪高点回落多少 % 清仓（含底仓），0 = 关
   cashYield: 0, // 现金年化收益 %
   riskFree: 2 // 夏普比率用的无风险利率 %
@@ -39,7 +40,58 @@ export function prepare(fund) {
     }
     return maCache.get(n);
   };
-  return { ...fund, day, ma };
+  const volCache = new Map();
+  /** 最近 n 天日涨跌幅的标准差 */
+  const vol = (n) => {
+    if (!volCache.has(n)) {
+      const out = new Float64Array(nav.length).fill(NaN);
+      let sum = 0;
+      let sum2 = 0;
+      const change = (i) => nav[i] / nav[i - 1] - 1;
+      for (let i = 1; i < nav.length; i += 1) {
+        sum += change(i);
+        sum2 += change(i) ** 2;
+        if (i > n) {
+          sum -= change(i - n);
+          sum2 -= change(i - n) ** 2;
+        }
+        if (i >= n) out[i] = Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2));
+      }
+      volCache.set(n, out);
+    }
+    return volCache.get(n);
+  };
+  return { ...fund, day, ma, vol };
+}
+
+const DIP_MA = 10;
+/** 离 10 日均线多远算“平常”：近 60 日日波动 × √(10/3) */
+const dipUnit = (data, i) => data.vol(60)[i] * Math.sqrt(DIP_MA / 3);
+
+export const TREND_STATE = { down: 0, up: 1, dip: 2 };
+
+/**
+ * 跟趋势：每天处在哪种状态。偏离 n 日均线超过 +sell% 算向上，低于 −buy% 算走弱，中间沿用原来的状态；
+ * 走弱后如果离 10 日均线的距离达到平常的 panic 倍，算急跌，弹回 10 日均线为止。只用当天及以前的净值。
+ */
+export function trendStates(data, input) {
+  const p = { ...DEFAULTS, ...input };
+  const { nav } = data;
+  const line = data.ma(p.n);
+  const short = data.ma(DIP_MA);
+  const states = new Uint8Array(nav.length).fill(TREND_STATE.up);
+  let up = true;
+  let dip = false;
+  for (let i = p.n - 1; i < nav.length; i += 1) {
+    const deviation = (nav[i] / line[i] - 1) * 100;
+    if (i === p.n - 1) up = deviation >= 0;
+    if (deviation >= p.sell) up = true;
+    else if (deviation <= -p.buy) up = false;
+    const score = (nav[i] / short[i] - 1) / dipUnit(data, i);
+    dip = !up && p.panic > 0 && (score <= -p.panic || (dip && score < 0));
+    states[i] = up ? TREND_STATE.up : dip ? TREND_STATE.dip : TREND_STATE.down;
+  }
+  return states;
 }
 
 export function feeRate(tiers, days) {
@@ -66,6 +118,7 @@ export function simulate(data, input, { from = 0, to = data.nav.length - 1, capi
   const p = { ...DEFAULTS, ...input };
   const ma = data.ma(p.n);
   const follow = p.direction === 'trend';
+  const states = follow && p.trigger === 'ma' && p.panic > 0 ? trendStates(data, p) : null;
   const start = Math.max(from, p.n - 1 + (p.trend && !follow ? p.trendLookback : 0));
   if (to - start < 2) return null;
   const { nav, day, dates, tiers } = data;
@@ -176,7 +229,7 @@ export function simulate(data, input, { from = 0, to = data.nav.length - 1, capi
       const rising = !follow && p.trend && ma[i - p.trendLookback] > 0 && m > ma[i - p.trendLookback];
       const sleeveShares = shares(sleeveLots);
       // 顺势：跌破下轨卖、站上上轨买；逆势：上轨卖、按买回规则买
-      const sellNow = follow ? hitDown : hitUp && !rising;
+      const sellNow = states ? states[i] === TREND_STATE.down : follow ? hitDown : hitUp && !rising;
       if (sellNow && sleeveShares > 1e-12) {
         const [gross, fee, basis] = sellFrom(sleeveLots, d, price, p.batch >= 1 ? Infinity : step);
         cash += gross - fee;
@@ -187,13 +240,15 @@ export function simulate(data, input, { from = 0, to = data.nav.length - 1, capi
         note(i, 'sell', gross, fee, gross - fee - basis, basis);
       } else if (cash > 1e-9) {
         const useBuyback = p.trigger === 'ma' || !p.trigger;
-        const trigger = follow
-          ? hitUp
-          : useBuyback && p.buyback === 'ma'
-            ? price <= m
-            : useBuyback && p.buyback === 'timeout'
-              ? hitDown || (lastSellDay !== null && d - lastSellDay >= p.timeoutDays)
-              : hitDown;
+        const trigger = states
+          ? states[i] !== TREND_STATE.down
+          : follow
+            ? hitUp
+            : useBuyback && p.buyback === 'ma'
+              ? price <= m
+              : useBuyback && p.buyback === 'timeout'
+                ? hitDown || (lastSellDay !== null && d - lastSellDay >= p.timeoutDays)
+                : hitDown;
         if (trigger) {
           const spend = p.batch >= 1 ? cash : Math.min(step, cash);
           const fee = spend * buyFee;
@@ -472,21 +527,57 @@ export function* optimizeRobust(
   yield { done: total, total, best, mid };
 }
 
-/**
- * 今日信号：把今天的估值（或最新正式净值）作为最后一个点接到历史后面，
- * 用同一套规则回放，看今天这一点会不会触发交易，并给出判断依据。
- * quote: { date, nav, estimated }；quote.date 已在历史里时直接评估最后一天。
- */
-export function todaySignal(fund, params, quote, { from = 0, capital = 10000 } = {}) {
+/** 把今天的估值（或最新正式净值）接到历史后面；quote.date 已在历史里时直接用那一天 */
+function withQuote(fund, quote) {
   if (!fund?.dates?.length || !(quote?.nav > 0) || !quote?.date) return null;
-  const lastDate = fund.dates.at(-1);
-  const appended = quote.date > lastDate;
+  const appended = quote.date > fund.dates.at(-1);
   const data = appended
     ? prepare({ ...fund, dates: [...fund.dates, quote.date], nav: [...fund.nav, quote.nav] })
     : fund;
-  const p = { ...DEFAULTS, ...params };
   const idx = appended ? data.nav.length - 1 : data.dates.lastIndexOf(quote.date);
-  if (idx < 0) return null;
+  return idx < 0 ? null : { data, idx, appended };
+}
+
+/**
+ * 跟趋势的今日信号：现在是哪种状态、从哪天开始、净值到多少会变。quote: { date, nav, estimated }。
+ * since 是这一轮向上或走弱开始的日子，中间的急跌不算另起一轮；从有均线起就没变过时为 null。
+ */
+export function trendSignal(fund, params, quote) {
+  const p = { ...DEFAULTS, ...params };
+  const today = withQuote(fund, quote);
+  if (!today || today.idx < p.n) return null;
+  const { data, idx } = today;
+  const states = trendStates(data, p);
+  const isUp = (i) => states[i] === TREND_STATE.up;
+  let from = idx;
+  while (from > p.n - 1 && isUp(from - 1) === isUp(idx)) from -= 1;
+  const price = data.nav[idx];
+  const line = data.ma(p.n)[idx];
+  const short = data.ma(DIP_MA)[idx];
+  // 均线里含今天的净值，要解出刚好碰线的那个净值
+  const touch = (n, average, factor) => ((average * n - price) * factor) / (n - factor);
+  return {
+    date: quote.date,
+    estimated: Boolean(quote.estimated),
+    price,
+    state: states[idx],
+    changedToday: states[idx] !== states[idx - 1],
+    since: from > p.n - 1 ? data.dates[from] : null,
+    deviation: (price / line - 1) * 100,
+    shortDeviation: (price / short - 1) * 100,
+    upAt: touch(p.n, line, 1 + p.sell / 100),
+    downAt: touch(p.n, line, 1 - p.buy / 100),
+    dipAt: p.panic > 0 ? touch(DIP_MA, short, 1 - p.panic * dipUnit(data, idx)) : null,
+    reboundAt: touch(DIP_MA, short, 1)
+  };
+}
+
+/** 其他规则的今日信号：接上今天这一点后回放，看会不会触发交易，并给出判断依据 */
+export function todaySignal(fund, params, quote, { from = 0, capital = 10000 } = {}) {
+  const today = withQuote(fund, quote);
+  if (!today) return null;
+  const { data, idx, appended } = today;
+  const p = { ...DEFAULTS, ...params };
   const before = idx - 1 >= from ? simulate(data, p, { from, to: idx - 1, capital }) : null;
   const now = simulate(data, p, { from, to: idx, capital });
   if (!now || !before) return null;

@@ -10,7 +10,10 @@ import {
   mergeHeldPositions,
   parseRedemptionTiers,
   resolvePosition,
-  simulateSale
+  shareBefore,
+  shareWithPending,
+  simulateSale,
+  trackFullShare
 } from './decision.mjs';
 
 let passed = 0;
@@ -161,6 +164,38 @@ check('多个账本持有同一基金时不自动记账', () => {
     pickTradeBook(resolvePosition('1', { 1: { share: 5, cost: 1 } }, { g: { 1: { share: 5, cost: 1 } } })),
     null
   );
+});
+
+check('待确认的买卖算进份额，其他基金的不算', () => {
+  const pending = [
+    { fundCode: '1', type: 'sell', share: 40 },
+    { fundCode: '1', type: 'buy', amount: 30 },
+    { fundCode: '2', type: 'sell', share: 99 }
+  ];
+  near(shareWithPending(100, pending, '1', 1.5), 80);
+  near(shareWithPending(100, null, '1', 1.5), 100);
+});
+
+check('倒推走弱时的份额：只算当天及以后、真实记账的买卖', () => {
+  const records = [
+    { type: 'sell', share: 50, date: '2026-10-26' },
+    { type: 'buy', share: 10, date: '2026-11-02' },
+    { type: 'sell', share: 99, date: '2026-10-25' },
+    { type: 'sell', share: 99, date: '2026-11-03', isHistoryOnly: true }
+  ];
+  near(shareBefore(60, records, '2026-10-26'), 100);
+  near(shareBefore(60, undefined, '2026-10-26'), 60);
+});
+
+check('满仓份额：按规则减仓后不变，转强时据此买回；自己另有安排时以减后的为准', () => {
+  const first = trackFullShare(null, 100, 0.5);
+  assert.deepEqual(first, { full: 100, last: 100 });
+  assert.equal(trackFullShare(first, 100, 0.5), first); // 没变化时返回原对象，不触发保存
+  const halved = trackFullShare(first, 50, 0.5);
+  assert.deepEqual(halved, { full: 100, last: 50 });
+  assert.equal(trackFullShare(halved, 50, 1), halved); // 转强：满仓仍是 100，该买回 50
+  assert.deepEqual(trackFullShare(halved, 120, 1), { full: 120, last: 120 }); // 加得更多就抬高
+  assert.deepEqual(trackFullShare(first, 70, 1), { full: 70, last: 70 }); // 规则没让减却减了
 });
 
 console.log(`决策检查：${passed} 项通过`);

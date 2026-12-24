@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { isArray, isNumber, isObject, isString } from 'lodash';
+import { isArray, isNumber, isObject, isString, pick } from 'lodash';
 import {
   fetchFundData,
   fetchFundHistory,
@@ -10,56 +10,40 @@ import {
   fetchFundTradeRules,
   fetchIndexKlines
 } from '@/app/api/fund';
+import { Verdict } from '@/app/components/FundVerdict';
 import { TrashIcon } from '@/app/components/Icons';
 import { useHoldingProfit } from '@/app/hooks/useHoldingProfit';
+import { useTradingDay } from '@/app/hooks/useTradingDay';
 import * as qk from '@/app/lib/query-keys';
 import { storageStore, useStorageStore } from '@/app/stores/storageStore';
-import { cn } from '@/lib/utils';
-import {
-  BAND_PERIODS,
-  DEFAULT_BAND,
-  DEFAULT_STRATEGY,
-  buildStrategyPrompt,
-  calculateTrackedHolding,
-  getStrategyQuote,
-  isStrategyCycle,
-  normalizeBand,
-  normalizeStrategy,
-  splitBandPosition
-} from './strategy.mjs';
-import { navChange, triggerDistance } from './preview.mjs';
-import { applyTradeToBook, parseRedemptionTiers, pickTradeBook, rateForDays, resolvePosition } from './decision.mjs';
+import { calculateTrackedHolding, getStrategyQuote } from './strategy.mjs';
+import { applyTradeToBook, parseRedemptionTiers, pickTradeBook, resolvePosition } from './decision.mjs';
 import {
   PERIODS,
-  backtestAgainstHold,
   calendarYearReturns,
   computeMetrics,
   flowsFromTransactions,
   klinesToSeries,
-  replayRollingSignals,
   slicePeriod,
   toAdjustedSeries,
   worstWindows,
   xirr
 } from './analytics.mjs';
+import { simulate } from './backtestEngine.mjs';
+import { isTrendRule, ruleName } from './backtestSignal.mjs';
+import BacktestLab from './BacktestLab';
 import PerformancePanel from './PerformancePanel';
-import BacktestPanel from './BacktestPanel';
 import PortfolioPanel from './PortfolioPanel';
 import ProfilePanel from './ProfilePanel';
 import { downloadReport } from './report.mjs';
-import useStrategyReminder, { notifyStrategyChange } from './useStrategyReminder';
 import MarketAnalysis, { SignalReview } from './RiskPanel';
-import { BandAllocation, BandChartCard, BandHistory, BandSettings, useBandModel } from './ValuationBandPanel';
 import DecisionCard from './DecisionCard';
 import Tabs from './Tabs';
-import { classifyRisk } from './risk.mjs';
+import { useFundSignal } from './useFundSignal';
+import { useSignalLog } from './useSignalLog';
 import styles from './page.module.css';
 
 const BENCHMARK_SECID = '1.000300';
-const DEFAULT_STRATEGY_FORM = Object.fromEntries(
-  Object.entries({ ...DEFAULT_STRATEGY, ...DEFAULT_BAND }).map(([key, value]) => [key, String(value)])
-);
-
 const pad = (value) => String(value).padStart(2, '0');
 const localDateTime = () => {
   const date = new Date();
@@ -95,30 +79,6 @@ const persistManualHolding = (setHoldings, fundId, share, cost) => {
   });
 };
 
-function StrategyField({ id, label, value, onChange, min, max, step, prefix, suffix, hint }) {
-  return (
-    <label className={styles.strategyField} htmlFor={id}>
-      <span>{label}</span>
-      <span className={styles.strategyInputWrap}>
-        {prefix ? <span className={styles.strategyPrefix}>{prefix}</span> : null}
-        <input
-          id={id}
-          className={styles.strategyInput}
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-describedby={`${id}-hint`}
-        />
-        <em>{suffix}</em>
-      </span>
-      <small id={`${id}-hint`}>{hint}</small>
-    </label>
-  );
-}
-
 export default function FundTradingBoard({ fundId, fundName, embedded = false }) {
   const {
     funds,
@@ -135,18 +95,18 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
     initFundDividends
   } = useStorageStore();
   const { getHoldingProfit } = useHoldingProfit({ activeGroupId: null });
+  const { isTradingDay, sessionDate } = useTradingDay();
   const [editing, setEditing] = useState(false);
   const [amount, setAmount] = useState('');
   const [profit, setProfit] = useState('');
   const [rate, setRate] = useState('');
   const [basisNav, setBasisNav] = useState('');
-  const [strategy, setStrategy] = useState(DEFAULT_STRATEGY_FORM);
-  const [strategyError, setStrategyError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [confirmationNav, setConfirmationNav] = useState('');
   const [confirmShare, setConfirmShare] = useState('');
   const [confirmAmount, setConfirmAmount] = useState('');
-  const [syncBooks, setSyncBooks] = useState(true);
   const [tradeNote, setTradeNote] = useState('');
+  const tradeNoteRef = useRef(null);
   const [flowType, setFlowType] = useState('buy');
   const [flowAmount, setFlowAmount] = useState('');
   const [flowDate, setFlowDate] = useState(localDateTime);
@@ -163,20 +123,17 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
     refetchOnWindowFocus: true
   });
   const marketFund = useMemo(() => {
-    if (embedded) return fund;
-    const merged = liveFund ? { ...fund, gsz: null, gztime: null, noValuation: false, ...liveFund } : fund;
-    return liveError ? { ...merged, gsz: null, gztime: null } : merged;
-  }, [embedded, fund, liveFund, liveError]);
+    if (embedded || !liveFund) return fund;
+    // 这次没拿到估值，就和首页一样沿用存下的那条；是不是今天的由 getStrategyQuote 判断
+    const kept = hasNumber(inputValue(liveFund.gsz)) ? null : pick(fund, ['gsz', 'gszzl', 'gztime', 'noValuation']);
+    return { ...fund, noValuation: false, ...liveFund, ...kept };
+  }, [embedded, fund, liveFund]);
   const position = useMemo(() => resolvePosition(fundId, holdings, groupHoldings), [fundId, holdings, groupHoldings]);
   // 与卖出测算同一口径：合并全局和各分组账本；基金不在自选列表时用实时行情计算
   const holding = position;
-  const profitFund = marketFund ? { code: fundId, ...marketFund } : null;
-  const holdingProfit = profitFund && holding ? getHoldingProfit(profitFund, holding, null) : null;
-  const {
-    data: history = [],
-    isPending: historyLoading,
-    isError: historyError
-  } = useQuery({
+  const boardFund = useMemo(() => ({ code: fundId, ...marketFund }), [fundId, marketFund]);
+  const holdingProfit = marketFund && holding ? getHoldingProfit(boardFund, holding, null) : null;
+  const { data: history = [], isError: historyError } = useQuery({
     queryKey: qk.fundHistory(fundId, '3m'),
     queryFn: () => fetchFundHistory(fundId, '3m'),
     enabled: Boolean(fundId),
@@ -236,10 +193,23 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
   const profitTone = Number.isFinite(profitValue) ? (profitValue >= 0 ? styles.up : styles.down) : '';
   const rateTone = Number.isFinite(rateValue) ? (rateValue >= 0 ? styles.up : styles.down) : '';
   const rowSummaries = useMemo(() => summarizeRows(rows, dailyChangeByDate), [dailyChangeByDate, rows]);
-  const reminder = useStrategyReminder({ fundId, fund: marketFund, history, strategy, enabled: hydrated });
-  const { strategyState } = reminder;
   const manualShare = trackedHolding?.share;
   const manualCost = trackedHolding?.cost;
+  // 和首页、基金详情同一条规则、同一份仓位
+  const advice = useFundSignal(boardFund, { useEstimate: Boolean(sessionDate), typedShare: manualShare });
+  const { view, params: rule } = advice;
+  // 建议还没算出来（或历史太短）时，持仓和卖出测算也要有报价
+  const latestQuote = useMemo(
+    () => getStrategyQuote(boardFund, history, { preferEstimate: Boolean(sessionDate) }),
+    [boardFund, history, sessionDate]
+  );
+  const quote = advice.quote || latestQuote;
+  const { log: signalLog, saveDecision } = useSignalLog(fundId, {
+    status: view?.tone,
+    since: view && isTrendRule(rule) ? advice.signal.since || '' : null,
+    quote,
+    history
+  });
 
   useEffect(() => {
     if (embedded) return;
@@ -281,15 +251,6 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
               .map((row) => ({ ...row, amount: Number(row.amount), dateKey: dateKeyFromRow(row) }))
           );
         }
-        if (isObject(saved.strategy) && !isArray(saved.strategy)) {
-          setStrategy(
-            Object.fromEntries(
-              Object.entries({ ...normalizeStrategy(saved.strategy), ...normalizeBand(saved.strategy) }).map(
-                ([key, value]) => [key, inputValue(value)]
-              )
-            )
-          );
-        }
       }
     } catch {}
     setHydrated(true);
@@ -308,29 +269,17 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
   useEffect(() => {
     if (!hydrated) return;
     try {
-      storageStore.setItem(storageKey, JSON.stringify({ amount, profit, rate, basisNav, rows, strategy }));
-      notifyStrategyChange();
-      setStrategyError('');
+      storageStore.setItem(storageKey, JSON.stringify({ amount, profit, rate, basisNav, rows }));
+      setSaveError('');
     } catch {
-      setStrategyError('设置保存失败，请检查浏览器存储；顶部提示仍使用之前保存的设置。');
+      setSaveError('浏览器存储写不进去，持仓和流水没有保存。');
     }
-  }, [hydrated, amount, profit, rate, basisNav, rows, strategy, storageKey]);
+  }, [hydrated, amount, profit, rate, basisNav, rows, storageKey]);
 
-  const updateStrategy = (key, value) => setStrategy((current) => ({ ...current, [key]: value }));
   const updateManualValue = (setter, value) => {
     setter(value);
     if (Number.isFinite(currentNav)) setBasisNav(String(currentNav));
   };
-  const applyDefaultStrategy = () => {
-    setStrategy((current) => ({ ...DEFAULT_STRATEGY_FORM, mode: current.mode, modePicked: current.modePicked }));
-  };
-  const pickBandPeriod = (period) =>
-    setStrategy((current) => ({
-      ...current,
-      bandPeriod: String(period),
-      bandSell: String(BAND_PERIODS[period].sell),
-      bandBuy: String(BAND_PERIODS[period].buy)
-    }));
   const addFlow = () => {
     if (!(flowValue > 0) || !flowDate) return;
     setRows((current) => [
@@ -339,51 +288,7 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
     ]);
     setFlowAmount('');
   };
-  const strategyPrompt = buildStrategyPrompt({ strategyState });
-  const verdictTone =
-    strategyPrompt.tone === 'up' || strategyPrompt.tone === 'warn'
-      ? 'alert'
-      : strategyPrompt.tone === 'down'
-        ? 'chance'
-        : 'calm';
-  const confirmationType = strategyState.status === 'stopped' ? 'resume' : strategyState.status;
-  const canConfirm = ['sell', 'buy', 'stop', 'resume'].includes(confirmationType);
-  const bandMode = strategy.mode === 'band';
-  const signalQuote = reminder.signalQuote;
-  const cycle = reminder.cycle;
-  const validCycle = isStrategyCycle(cycle);
-  const waitingBuy = validCycle && cycle.phase === 'waitingBuy';
-  const previewNav = validCycle && signalQuote?.date >= cycle.anchorDate ? signalQuote.nav : null;
-  const cycleChange = navChange(previewNav, validCycle ? cycle.anchorNav : null);
-  const triggerRate = Number(waitingBuy ? strategy.buyDropRate : strategy.riseRate);
-  const targetNav =
-    validCycle && cycle.phase !== 'stopped' && triggerRate > 0 && (!waitingBuy || triggerRate < 100)
-      ? cycle.anchorNav * (1 + (waitingBuy ? -triggerRate : triggerRate) / 100)
-      : null;
-  const rollingDistance = triggerDistance(previewNav, targetNav, waitingBuy);
-  const dailyEstimate =
-    signalQuote?.estimated && hasNumber(inputValue(marketFund?.gszzl)) ? Number(marketFund.gszzl) : null;
-  const bandSplit = splitBandPosition({
-    amount: amountValue,
-    corePercent: strategy.corePercent,
-    phase: strategyState.phase
-  });
-  const band = useBandModel({ strategy, state: strategyState, history: reminder.bandHistory, split: bandSplit });
-  const risk = classifyRisk(strategyState);
-  const sleevePercent = 100 - Number(strategy.corePercent);
-  const advice = !bandMode
-    ? ''
-    : confirmationType === 'sell'
-      ? bandSplit
-        ? `建议卖出机动仓约 ${formatMoney(bandSplit.sleeve)}（持仓的 ${sleevePercent}%），底仓不动。`
-        : `建议卖出机动仓（持仓的 ${sleevePercent}%），底仓不动。`
-      : confirmationType === 'buy'
-        ? bandSplit
-          ? `建议买回机动仓约 ${formatMoney(bandSplit.sleeve)}。`
-          : '建议买回机动仓。'
-        : '';
-  const distanceValue = bandMode ? band.distance : rollingDistance;
-  const buyingSide = bandMode ? band.buying : waitingBuy;
+  const dailyEstimate = quote?.estimated && hasNumber(inputValue(marketFund?.gszzl)) ? Number(marketFund.gszzl) : null;
   const kpis = [
     {
       key: 'amount',
@@ -402,29 +307,6 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
       tone: profitTone,
       sub: Number.isFinite(rateValue) ? `收益率 ${formatRate(rateValue)}` : '--',
       subTone: rateTone
-    },
-    bandMode
-      ? {
-          key: 'deviation',
-          label: '偏离均线',
-          value: formatRate(band.deviation),
-          sub: `${band.maLabel}${strategyState.estimated ? ' · 含今日估值' : ''}`
-        }
-      : {
-          key: 'cycle',
-          label: '本轮涨跌',
-          value: formatRate(cycleChange),
-          sub: waitingBuy ? '相对上次卖出' : '相对跟踪起点 / 上次买入'
-        },
-    {
-      key: 'distance',
-      label: buyingSide ? '距买回线' : '距卖出线',
-      value: distanceValue === null ? '--' : distanceValue === 0 ? '已到线' : `${distanceValue.toFixed(2)}%`,
-      sub: bandMode
-        ? buyingSide
-          ? `均线 −${strategy.bandBuy}%`
-          : `均线 +${strategy.bandSell}%`
-        : `触发线 ${formatRate(waitingBuy ? -triggerRate : triggerRate)}`
     }
   ];
   const [tab, setTab] = useState('action');
@@ -470,21 +352,6 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
   const todayKey = localDateTime().slice(0, 10);
   const xirrValue = xirr(flowsFromTransactions(fundTransactions, amountValue, todayKey));
   const tiers = useMemo(() => parseRedemptionTiers(tradeRulesQuery.data?.redeemRows), [tradeRulesQuery.data]);
-  const buyFee = Number(profileQuery.data?.fund_Rate) / 100 || 0;
-  const rollingSignals = useMemo(
-    () => (bandMode ? [] : replayRollingSignals(fundSeries, strategy)),
-    [bandMode, fundSeries, strategy]
-  );
-  const backtest = useMemo(() => {
-    const series = bandMode ? band.series.map((row) => ({ date: row.date, nav: row.nav })) : fundSeries;
-    if (series.length < 2) return null;
-    return backtestAgainstHold(series, bandMode ? band.signals : rollingSignals, {
-      corePercent: bandMode ? Number(strategy.corePercent) : 0,
-      buyFee,
-      feeForDays: (days) => rateForDays(tiers, days) ?? 0
-    });
-  }, [bandMode, band.series, band.signals, fundSeries, rollingSignals, strategy.corePercent, buyFee, tiers]);
-  const [confirmingReset, setConfirmingReset] = useState(false);
   const goAction = () => {
     setTab('action');
     requestAnimationFrame(() => {
@@ -492,8 +359,10 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
       document.getElementById(`${fundId}-confirmed-nav`)?.focus({ preventScroll: true });
     });
   };
-  const tradeSide = confirmationType === 'buy' || confirmationType === 'resume' ? 'buy' : 'sell';
-  const tradeBook = pickTradeBook(position);
+  const tradeSide = ['sell', 'buy'].includes(view?.tone) ? view.tone : null;
+  const tradeBook = position && pickTradeBook(position);
+  const canBook = Boolean(tradeSide && tradeBook);
+  const bookName = tradeBook?.groupId ? '分组' : '全局';
   const confirmShareValue = Number(confirmShare);
   const confirmNavValue = Number(confirmationNav);
   const confirmAmountValue = hasNumber(confirmAmount)
@@ -536,44 +405,32 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
       ...current,
       { date: displayDate(localDateTime()), dateKey: date, type: tradeSide, amount: confirmAmountValue }
     ]);
-    if (tradeSide === 'sell' && Number(position?.share) > 0)
-      reminder.saveDecision(Math.min(1, confirmShareValue / Number(position.share)));
+    if (tradeSide === 'sell') saveDecision(Math.min(1, confirmShareValue / Number(position.share)));
   };
   const confirmTrade = (event) => {
     event.preventDefault();
-    if (strategyError) return;
-    const willBook = syncBooks && tradeBook && confirmShareValue > 0 && confirmAmountValue > 0;
-    if (syncBooks && tradeBook && !willBook) {
-      setTradeNote('同步记账需要填写成交份额；只确认策略阶段请取消勾选。');
-      return;
-    }
-    if (!reminder.confirmTrade(confirmationType, confirmationNav)) return;
-    if (willBook) bookTrade();
-    setTradeNote(
-      willBook
-        ? `已确认，并记入${tradeBook.groupId ? '分组' : '全局'}持仓、交易记录和流水。`
-        : '已确认策略阶段；持仓和流水未改动。'
-    );
+    bookTrade();
+    setTradeNote(`已记入${bookName}持仓、交易记录和流水。`);
+    tradeNoteRef.current?.focus(); // 做到位后表单会消失，焦点先挪到结果上
     setConfirmationNav('');
     setConfirmShare('');
     setConfirmAmount('');
   };
-  const sourceText = signalQuote
-    ? signalQuote.estimated
-      ? `盘中估值 ${signalQuote.time}，正式净值 ${reminder.quote?.date || '待更新'}`
-      : `正式净值 ${signalQuote.date}，暂无当日估值`
+  const sourceText = quote
+    ? quote.estimated
+      ? `${quote.time.slice(5, 16)} 估值，正式净值到 ${marketFund?.jzrq || '--'}`
+      : `${quote.date} 正式净值`
     : '等待净值';
 
   const tabs = [
-    ['action', '操作', canConfirm],
-    ['backtest', '策略回测'],
+    ['action', '操作', Boolean(tradeSide)],
     ['portfolio', '组合'],
     ['profile', '档案'],
     ['market', '市场'],
-    ['ledger', '流水'],
-    ['settings', '设置']
+    ['ledger', '流水']
   ];
-  const exportReport = () =>
+  const exportReport = () => {
+    const replay = view ? simulate(advice.data, rule, { record: false }) : null;
     downloadReport({
       fundId,
       fundName: fund?.name || fundName,
@@ -581,12 +438,17 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
       years,
       worst,
       xirrValue,
-      backtest,
-      bandMode,
+      replay: replay && {
+        ...replay,
+        rule: ruleName(rule),
+        from: advice.data.dates[replay.start],
+        to: advice.data.dates[replay.end]
+      },
       rows: rowSummaries,
       transactions: fundTransactions,
-      signalLog: reminder.signalLog
+      signalLog
     });
+  };
 
   return (
     <div className={styles.advisor}>
@@ -621,52 +483,23 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
         </header>
       )}
 
-      {historyLoading || historyError ? (
+      {historyError ? (
         <p className={styles.strategyNote} role="status">
-          {historyLoading ? '正在更新历史净值…' : '历史净值更新失败，最高值记录和预测可能不完整。'}
+          近 3 个月净值没拿到，流水和市场分析可能不完整。
         </p>
       ) : null}
 
-      <section className={cn(styles.verdict, styles[`verdict_${verdictTone}`])} aria-labelledby={`${fundId}-verdict`}>
-        <div className={styles.verdictMain}>
-          <p className={styles.eyebrow}>今日建议 · {bandMode ? '均线带滚仓' : '涨跌滚仓'}</p>
-          <h3 id={`${fundId}-verdict`} role="status">
-            {strategyPrompt.label}
-          </h3>
-          {advice ? <p className={styles.verdictAdvice}>{advice}</p> : null}
-          <p className={styles.verdictDetail}>{strategyPrompt.detail}</p>
-          {!bandMode && Number.isFinite(risk.ratio) ? (
-            <div className={styles.verdictMeter}>
-              <div className={styles.riskMeterHead}>
-                <span>
-                  距止损线 {risk.stopLine}%
-                  {Number.isFinite(risk.remaining) ? ` · 还差 ${risk.remaining.toFixed(2)}%` : ''}
-                </span>
-                <span>{Math.round(risk.ratio * 100)}%</span>
-              </div>
-              <div
-                className={styles.riskBar}
-                role="meter"
-                aria-label="最高值回落占止损线的比例"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(risk.ratio * 100)}
-              >
-                <i style={{ width: `${Math.max(2, risk.ratio * 100)}%` }} />
-              </div>
-            </div>
-          ) : null}
-        </div>
-        {canConfirm ? (
+      <Verdict result={advice}>
+        {canBook ? (
           <button type="button" className={styles.primaryAction} onClick={goAction}>
-            记录实际成交
+            记录成交
           </button>
         ) : null}
-      </section>
+      </Verdict>
 
-      {strategyError || reminder.error || (!embedded && liveError) ? (
+      {saveError || (!embedded && liveError) ? (
         <p className={styles.strategyNote} role="alert">
-          {strategyError || reminder.error || '估值刷新失败，已暂停使用估值，按已有正式净值复核。'}
+          {saveError || '行情没刷新到，先用上一次的。'}
         </p>
       ) : null}
 
@@ -729,23 +562,18 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
         />
       )}
 
-      {bandMode ? (
-        <>
-          <BandChartCard model={band} loading={reminder.bandLoading} failed={reminder.bandFailed} />
-          <div className={styles.advisorCard}>
-            <h3 className={styles.advisorCardTitle}>
-              仓位结构{bandSplit ? (strategyState.phase === 'waitingBuy' ? '（机动仓已卖出）' : '') : ''}
-            </h3>
-            <BandAllocation model={band} split={bandSplit} phase={strategyState.phase} />
-          </div>
-        </>
-      ) : null}
+      {embedded ? null : (
+        <section className={styles.advisorCard}>
+          <h3 className={styles.srOnly}>规则和回测</h3>
+          <BacktestLab fundId={fundId} />
+        </section>
+      )}
 
       <section id={`${fundId}-workbench`} className={styles.advisorCard} aria-label="工作台">
         <Tabs id={`${fundId}-workbench`} label="工作台" tabs={tabs} value={tab} onChange={setTab}>
           {tab === 'action' ? (
             <div className={styles.actionPane}>
-              {canConfirm ? (
+              {canBook ? (
                 <form className={styles.tradeForm} onSubmit={confirmTrade}>
                   <div className={styles.tradeFields}>
                     <label htmlFor={`${fundId}-confirmed-nav`}>
@@ -769,13 +597,13 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
                         id={`${fundId}-confirmed-share`}
                         className={styles.fieldInput}
                         type="number"
-                        min="0"
+                        min="0.000001"
+                        max={tradeSide === 'sell' ? Math.ceil(position.share * 100) / 100 : undefined}
                         step="any"
+                        required
                         value={confirmShare}
                         onChange={(event) => setConfirmShare(event.target.value)}
-                        placeholder={
-                          tradeSide === 'sell' && position ? `持有 ${Number(position.share).toFixed(2)}` : '份'
-                        }
+                        placeholder={`建议 ${(view.value / quote.nav).toFixed(2)}`}
                       />
                     </label>
                     <label htmlFor={`${fundId}-confirmed-amount`}>
@@ -794,40 +622,29 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
                       />
                     </label>
                   </div>
-                  <label className={styles.checkRow}>
-                    <input
-                      type="checkbox"
-                      checked={syncBooks && Boolean(tradeBook)}
-                      disabled={!tradeBook}
-                      onChange={(event) => setSyncBooks(event.target.checked)}
-                    />
-                    {tradeBook
-                      ? `同时记入${tradeBook.groupId ? '分组' : '全局'}持仓、交易记录和流水`
-                      : '这只基金在多个账本中持有，请到首页对应分组记账'}
-                  </label>
                   <div className={styles.tradeActions}>
-                    <button className={styles.primaryAction} type="submit" disabled={Boolean(strategyError)}>
-                      {confirmationType === 'resume'
-                        ? '已重新买入，恢复跟踪'
-                        : confirmationType === 'buy'
-                          ? '确认已买入'
-                          : '确认已卖出'}
+                    <button className={styles.primaryAction} type="submit" disabled={Boolean(saveError)}>
+                      记下这笔{tradeSide === 'buy' ? '买入' : '卖出'}
                     </button>
-                    <span className={styles.riskMuted} role="status">
-                      {tradeNote}
-                    </span>
+                    <span className={styles.riskMuted}>会同时改首页的{bookName}持仓和交易记录</span>
                   </div>
                 </form>
-              ) : (
-                <p className={styles.riskMuted}>当前没有需要执行的信号。下面可以随时测算卖出的费用和到账时间。</p>
-              )}
+              ) : null}
+              <p ref={tradeNoteRef} className={styles.riskMuted} role="status" tabIndex={-1}>
+                {tradeNote ||
+                  (canBook || !position
+                    ? ''
+                    : tradeSide
+                      ? '这只基金在多个账本里都有，请到首页对应的分组里记账。'
+                      : '现在没有要记的买卖。')}
+              </p>
               <DecisionCard
-                key={bandMode ? sleevePercent : 'manual'}
+                key={view?.part ?? 'manual'}
                 fundId={fundId}
-                nav={signalQuote?.nav}
-                estimated={Boolean(signalQuote?.estimated)}
-                presetRatio={bandMode ? sleevePercent / 100 : null}
-                onDecide={reminder.saveDecision}
+                nav={quote?.nav}
+                estimated={Boolean(quote?.estimated)}
+                presetRatio={view?.part}
+                onDecide={saveDecision}
               />
             </div>
           ) : null}
@@ -837,30 +654,11 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
               fundId={fundId}
               fund={marketFund}
               history={history}
-              reminder={reminder}
-              strategy={strategy}
+              quote={quote}
+              isTradingDay={isTradingDay}
+              sessionDate={sessionDate}
               active
             />
-          ) : null}
-
-          {tab === 'backtest' ? (
-            <div className={styles.actionPane}>
-              <h4 className={styles.paneTitle}>当前策略 vs 一直持有</h4>
-              <BacktestPanel
-                result={backtest}
-                bandMode={bandMode}
-                feeKnown={Boolean(tiers)}
-                loading={allHistoryQuery.isPending}
-              />
-              {bandMode ? (
-                <>
-                  <h4 className={styles.paneTitle}>当前参数下的历史信号</h4>
-                  <BandHistory model={band} />
-                </>
-              ) : null}
-              <h4 className={styles.paneTitle}>提示复盘 · 只保存在这台设备上</h4>
-              <SignalReview log={reminder.signalLog} latestNav={signalQuote?.nav} />
-            </div>
           ) : null}
 
           {tab === 'portfolio' ? (
@@ -881,118 +679,6 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
               failed={profileQuery.isError}
               onRetry={() => profileQuery.refetch()}
             />
-          ) : null}
-
-          {tab === 'settings' ? (
-            <div className={styles.actionPane}>
-              <div className={styles.modeRow}>
-                <span className={styles.bandLabel}>滚仓方式</span>
-                <div className={styles.modeSwitch} role="group" aria-label="滚仓模式">
-                  {[
-                    ['band', '均线带滚仓'],
-                    ['rolling', '涨跌滚仓']
-                  ].map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      className={cn(styles.segButton, strategy.mode === mode && styles.segActive)}
-                      aria-pressed={strategy.mode === mode}
-                      onClick={() => setStrategy((current) => ({ ...current, mode, modePicked: '1' }))}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className={styles.bandHint}>
-                {bandMode
-                  ? '底仓长期持有；机动仓在净值高于均线一定比例时卖出，回落到下轨时买回。'
-                  : '从跟踪起点上涨到卖出线时卖出，回落到买回线时买回；从最高值回落到止损线时优先止损。'}
-              </p>
-              {bandMode ? (
-                <BandSettings
-                  fundId={fundId}
-                  model={band}
-                  strategy={strategy}
-                  onPeriod={pickBandPeriod}
-                  onField={updateStrategy}
-                  onReset={applyDefaultStrategy}
-                />
-              ) : (
-                <>
-                  <div className={styles.bandCardHead}>
-                    <span className={styles.bandLabel}>触发条件</span>
-                    <button type="button" className={styles.segButton} onClick={applyDefaultStrategy}>
-                      恢复默认
-                    </button>
-                  </div>
-                  <div className={styles.strategyFields}>
-                    {[
-                      ['rise-rate', 'riseRate', '涨多少卖', '0.01', '1000', '0.1', '%', '从跟踪起点 / 上次买入算'],
-                      ['buy-drop-rate', 'buyDropRate', '跌多少买回', '0.01', '99', '0.1', '%', '从实际卖出价算'],
-                      [
-                        'stop-drawdown',
-                        'stopDrawdown',
-                        '最高值回落多少止损',
-                        '0.01',
-                        '99',
-                        '0.1',
-                        '%',
-                        '优先于其他信号'
-                      ],
-                      ['cooldown-days', 'cooldownDays', '冷静期', '0', '3650', '1', '天', '成交后按日历天']
-                    ].map(([id, key, label, min, max, step, suffix, hint]) => (
-                      <StrategyField
-                        key={key}
-                        id={`${fundId}-${id}`}
-                        label={label}
-                        value={strategy[key]}
-                        onChange={(value) => updateStrategy(key, value)}
-                        min={min}
-                        max={max}
-                        step={step}
-                        suffix={suffix}
-                        hint={hint}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-              {cycle && signalQuote ? (
-                <p className={styles.riskMuted}>
-                  {cycle.startDate ? `从 ${cycle.startDate} 开始跟踪。` : ''}
-                  {confirmingReset ? (
-                    <span className={styles.resetConfirm}>
-                      将以当前净值重新开始跟踪，最高值和基准都会重置。
-                      <button
-                        type="button"
-                        className={styles.riskLink}
-                        onClick={() => {
-                          reminder.resetCycle();
-                          setConfirmingReset(false);
-                        }}
-                      >
-                        确定重置
-                      </button>
-                      <button type="button" className={styles.riskLink} onClick={() => setConfirmingReset(false)}>
-                        取消
-                      </button>
-                    </span>
-                  ) : (
-                    <>
-                      <button type="button" className={styles.riskLink} onClick={() => setConfirmingReset(true)}>
-                        重新跟踪
-                      </button>
-                      {reminder.canUndoReset ? (
-                        <button type="button" className={styles.riskLink} onClick={() => reminder.undoReset()}>
-                          恢复上次跟踪
-                        </button>
-                      ) : null}
-                    </>
-                  )}
-                </p>
-              ) : null}
-            </div>
           ) : null}
 
           {tab === 'ledger' ? (
@@ -1085,7 +771,7 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
                   </tbody>
                 </table>
               </div>
-              <p className={styles.riskMuted}>上表是本页出入金流水；确认成交时勾选同步会自动记入。</p>
+              <p className={styles.riskMuted}>上表是本页出入金流水，在「操作」里记的成交会自动加进来。</p>
               <h4 className={styles.paneTitle}>交易记录（与首页同步）</h4>
               <div className={styles.tableScroll} role="region" aria-label="交易记录，可横向滚动" tabIndex={0}>
                 <table className={styles.miniTable}>
@@ -1124,15 +810,14 @@ export default function FundTradingBoard({ fundId, fundName, embedded = false })
                   </tbody>
                 </table>
               </div>
+              <h4 className={styles.paneTitle}>提示和决定复盘 · 只保存在这台设备上</h4>
+              <SignalReview log={signalLog} latestNav={quote?.nav} />
             </div>
           ) : null}
         </Tabs>
       </section>
 
-      <p className={styles.advisorFootnote}>
-        数据：{sourceText}。估值只作预警，{bandMode ? '不算入均线' : '不更新最高值或成交基准'}
-        。本页只提供参考，不自动交易，不构成投资建议。
-      </p>
+      <p className={styles.advisorFootnote}>数据：{sourceText}。本页只提供参考，不自动交易，不构成投资建议。</p>
     </div>
   );
 }

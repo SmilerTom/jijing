@@ -130,6 +130,7 @@ export default function GroupSummary({
   const derivedSummary = useMemo(() => {
     let totalAsset = 0;
     let totalProfitToday = 0;
+    let totalBaseToday = 0;
     let totalHoldingReturn = 0;
     let totalCost = 0;
     let hasHolding = false;
@@ -145,6 +146,7 @@ export default function GroupSummary({
         if (profit.profitToday != null) {
           // 先累加原始当日收益，最后统一做一次四舍五入，避免逐笔四舍五入造成的总计误差
           totalProfitToday += profit.profitToday;
+          totalBaseToday += profit.baseToday;
           hasAnyTodayData = true;
         }
         if (profit.profitTotal !== null) {
@@ -160,7 +162,7 @@ export default function GroupSummary({
     const roundedTotalProfitToday = Math.round(totalProfitToday * 100) / 100;
 
     const returnRate = totalCost > 0 ? (totalHoldingReturn / totalCost) * 100 : 0;
-    const todayReturnRate = totalCost > 0 ? (roundedTotalProfitToday / totalCost) * 100 : 0;
+    const todayReturnRate = totalBaseToday > 0 ? (roundedTotalProfitToday / totalBaseToday) * 100 : 0;
 
     return {
       totalAsset,
@@ -267,7 +269,7 @@ export default function GroupSummary({
               style={{
                 fontSize: '24px',
                 fontWeight: 700,
-                fontFamily: 'var(--font-mono)',
+                fontVariantNumeric: 'tabular-nums',
                 minWidth: 0,
                 cursor: 'pointer',
                 overflow: 'hidden'
@@ -292,7 +294,7 @@ export default function GroupSummary({
               </Tooltip>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 12, flex: 5, minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: isMobile ? 12 : 32, flex: 5, minWidth: 0 }}>
             <div style={{ textAlign: 'right', flex: 1, minWidth: 0 }}>
               <div
                 className="muted"
@@ -302,10 +304,11 @@ export default function GroupSummary({
                   display: 'flex',
                   justifyContent: 'flex-end',
                   alignItems: 'center',
-                  gap: 2
+                  gap: 2,
+                  whiteSpace: 'nowrap'
                 }}
               >
-                当日收益{showTodayPercent ? '(%)' : ''} <SwitchIcon style={{ opacity: 0.4 }} />
+                当日收益 <SwitchIcon style={{ opacity: 0.4 }} />
               </div>
               <div
                 className={
@@ -320,7 +323,7 @@ export default function GroupSummary({
                 style={{
                   fontSize: '18px',
                   fontWeight: 700,
-                  fontFamily: 'var(--font-mono)',
+                  fontVariantNumeric: 'tabular-nums',
                   cursor: summary.hasAnyTodayData ? 'pointer' : 'default',
                   overflow: 'hidden'
                 }}
@@ -365,7 +368,7 @@ export default function GroupSummary({
                     </TooltipContent>
                   </Tooltip>
                 ) : (
-                  <span style={{ display: 'inline-block', fontSize: metricSize }}>--</span>
+                  <span style={{ display: 'inline-block', fontSize: metricSize }}>—</span>
                 )}
               </div>
             </div>
@@ -378,17 +381,18 @@ export default function GroupSummary({
                   display: 'flex',
                   justifyContent: 'flex-end',
                   alignItems: 'center',
-                  gap: 2
+                  gap: 2,
+                  whiteSpace: 'nowrap'
                 }}
               >
-                持有收益{showPercent ? '(%)' : ''} <SwitchIcon style={{ opacity: 0.4 }} />
+                持有收益 <SwitchIcon style={{ opacity: 0.4 }} />
               </div>
               <div
                 className={summary.totalHoldingReturn > 0 ? 'up' : summary.totalHoldingReturn < 0 ? 'down' : ''}
                 style={{
                   fontSize: '18px',
                   fontWeight: 700,
-                  fontFamily: 'var(--font-mono)',
+                  fontVariantNumeric: 'tabular-nums',
                   cursor: 'pointer',
                   overflow: 'hidden'
                 }}
@@ -416,6 +420,7 @@ export default function GroupSummary({
                           ) : (
                             <CountUp
                               value={Math.abs(summary.totalHoldingReturn)}
+                              prefix={holdingReturnPrefix}
                               maxFontSize={metricSize}
                               minFontSize={12}
                               as="div"

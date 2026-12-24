@@ -2835,7 +2835,8 @@ const MobileFundTable = memo(function MobileFundTable({
                     : alignClass.includes('text-right')
                       ? 'flex-end'
                       : 'flex-start',
-                  width: '100%'
+                  width: '100%',
+                  whiteSpace: 'nowrap'
                 }}
               >
                 {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}

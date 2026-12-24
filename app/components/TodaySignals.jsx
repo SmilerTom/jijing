@@ -1,168 +1,170 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { fetchFundHistory, fetchFundPingzhongdata, fetchFundTradeRules } from '@/app/api/fund';
-import { todaySignal } from '@/app/board_calculator/backtestEngine.mjs';
-import {
-  cleanBacktestParams,
-  describeSignal,
-  loadBacktestParams,
-  prepareBacktestData
-} from '@/app/board_calculator/backtestSignal';
-import { getStrategyQuote } from '@/app/board_calculator/strategy.mjs';
-import * as qk from '@/app/lib/query-keys';
-import { cn } from '@/lib/utils';
+import { useCallback, useEffect, useState } from 'react';
+import { min, sortBy } from 'lodash';
+import { useFundSignal } from '@/app/board_calculator/useFundSignal';
+import { PositionBar, TradeAction } from './FundVerdict';
+import styles from './TradeAdvice.module.css';
 
-const TONE_CLASS = {
-  sell: 'text-[var(--danger)]',
-  buy: 'text-[var(--success)]',
-  warn: 'text-[var(--chart-5)]',
-  calm: 'text-[var(--muted)]'
-};
+const isMove = (result) => result?.status === 'ready' && result.view.tone !== 'calm';
+/** 离最近的买卖线还有百分之几；没有线的排最后 */
+const distance = (result) => min(result?.view?.next.map((item) => Math.abs(item.gap))) ?? Infinity;
 
-/** 单只基金：拉取与回测标签相同的数据，按其回测参数算今日信号并上报 */
-function FundSignalProbe({ fund, share, masked, onResult }) {
-  const code = fund.code;
-  const historyQuery = useQuery({
-    queryKey: qk.fundHistory(code, 'all'),
-    queryFn: () => fetchFundHistory(code, 'all'),
-    staleTime: 10 * 60 * 1000
-  });
-  const rulesQuery = useQuery({
-    queryKey: qk.fundTradeRules(code),
-    queryFn: () => fetchFundTradeRules(code),
-    staleTime: 24 * 60 * 60 * 1000
-  });
-  const profileQuery = useQuery({
-    queryKey: ['boardFundProfile', code],
-    queryFn: () => fetchFundPingzhongdata(code),
-    staleTime: 60 * 60 * 1000
-  });
-  const paramsKey = JSON.stringify(loadBacktestParams(code));
-  const data = useMemo(
-    () => prepareBacktestData(historyQuery.data, rulesQuery.data?.redeemRows, profileQuery.data?.fund_Rate),
-    [historyQuery.data, rulesQuery.data, profileQuery.data]
-  );
-  const quote = useMemo(
-    () => (historyQuery.data ? getStrategyQuote(fund, historyQuery.data, { preferEstimate: true }) : null),
-    [fund, historyQuery.data]
-  );
-  const result = useMemo(() => {
-    if (historyQuery.isError) return { status: 'error' };
-    if (historyQuery.isPending || rulesQuery.isPending || profileQuery.isPending) return { status: 'loading' };
-    if (!data || !quote) return { status: 'empty' };
-    const params = cleanBacktestParams(JSON.parse(paramsKey));
-    const signal = todaySignal(data, params, quote, {});
-    const positionValue = !masked && share > 0 && quote.nav > 0 ? share * quote.nav : 0;
-    return {
-      status: 'ready',
-      estimated: signal.estimated,
-      outlook: signal.outlook?.horizons?.[5] || null,
-      ...describeSignal(signal, params, positionValue)
-    };
-  }, [
-    data,
-    quote,
-    paramsKey,
-    masked,
-    share,
-    historyQuery.isError,
-    historyQuery.isPending,
-    rulesQuery.isPending,
-    profileQuery.isPending
-  ]);
-  useEffect(() => onResult(code, result), [code, result, onResult]);
+/** 每只基金一个，算好后交给列表排序；自己不显示内容 */
+function FundSignalProbe({ fund, useEstimate, onResult }) {
+  const result = useFundSignal(fund, { useEstimate });
+  useEffect(() => onResult(fund.code, result), [fund.code, result, onResult]);
   return null;
 }
 
-/** 首页列表顶部：持仓基金按各自回测参数给出的今日交易建议 */
-export default function TodaySignals({ funds, positions, masked = false, onOpenFund }) {
-  const held = useMemo(
-    () => (funds || []).filter((fund) => Number(positions?.[fund.code]?.share) > 0),
-    [funds, positions]
+/** 今天不用动的基金只占一行：现在怎样、离变化还有多远 */
+function QuietState({ result }) {
+  if (!result || result.status === 'loading') return '计算中…';
+  if (result.status === 'short') return `历史不足 ${result.need} 天，先不给建议`;
+  const { view } = result;
+  const [next] = sortBy(view.next, (item) => Math.abs(item.gap));
+  return (
+    <>
+      <b>{view.label}</b>
+      {next ? (
+        <span>
+          再{next.gap < 0 ? '跌' : '涨'} {Math.abs(next.gap).toFixed(1)}% {next.then}
+        </span>
+      ) : null}
+    </>
   );
+}
+
+function FundRow({ fund, result, masked, onOpen }) {
+  const Tag = onOpen ? 'button' : 'div';
+  const props = onOpen ? { type: 'button', onClick: onOpen } : {};
+  if (result?.status === 'error') {
+    return (
+      <div className={styles.quiet}>
+        <span className={styles.name}>{fund.name}</span>
+        <span className={styles.state}>
+          净值没拿到
+          <button type="button" className={styles.textButton} onClick={() => result.retry()}>
+            重试
+          </button>
+        </span>
+      </div>
+    );
+  }
+  if (!isMove(result)) {
+    return (
+      <Tag className={styles.quiet} {...props}>
+        <span className={styles.name}>{fund.name}</span>
+        <span className={styles.state}>
+          <QuietState result={result} />
+        </span>
+      </Tag>
+    );
+  }
+  const { view } = result;
+  return (
+    <Tag className={styles.row} {...props}>
+      <span className={styles.name}>{fund.name}</span>
+      <TradeAction view={view} masked={masked} />
+      {view.bar ? (
+        <PositionBar {...view.bar} tone={view.tone} />
+      ) : (
+        <span className={styles.position}>{masked ? '' : view.ratio}</span>
+      )}
+      <span className={styles.reason}>{view.reason}</span>
+    </Tag>
+  );
+}
+
+/**
+ * 今日简报的主体：标题直接说今天要做什么，下面每只持仓基金一行，要动的排前面。
+ *
+ * @param {string} props.basis - 不是按今天的数据算时说明按什么算，否则为空
+ * @param {boolean} props.beforeCutoff - 现在提交还能按今天的净值成交
+ * @param {Set<string>} props.openableCodes - 当前列表里有、可以直接打开详情的基金代码
+ */
+export default function TodaySignals({
+  funds,
+  useEstimate,
+  masked = false,
+  basis,
+  beforeCutoff,
+  openableCodes,
+  onOpenFund
+}) {
   const [results, setResults] = useState({});
+  const [expanded, setExpanded] = useState(false);
   const onResult = useCallback(
     (code, result) => setResults((current) => (current[code] === result ? current : { ...current, [code]: result })),
     []
   );
-  if (!held.length) return null;
-
-  const rows = held.map((fund) => ({ fund, result: results[fund.code] }));
-  const loading = rows.filter((row) => !row.result || row.result.status === 'loading').length;
-  const ready = rows.filter((row) => row.result?.status === 'ready');
-  const actions = ready.filter((row) => row.result.tone !== 'calm');
-  const calm = ready.filter((row) => row.result.tone === 'calm');
-  const failed = rows.filter((row) => row.result?.status === 'error' || row.result?.status === 'empty');
-  const estimated = ready.some((row) => row.result.estimated);
+  const all = funds.map((fund) => ({ fund, result: results[fund.code] }));
+  const moves = sortBy(
+    all.filter((row) => isMove(row.result)),
+    (row) => -row.result.view.value
+  );
+  const rows = [
+    ...moves,
+    ...sortBy(
+      all.filter((row) => !isMove(row.result)),
+      (row) => distance(row.result)
+    )
+  ];
+  const count = (tone) => moves.filter((row) => row.result.view.tone === tone).length;
+  const pending = all.filter((row) => !row.result || row.result.status === 'loading').length;
+  const todo = [
+    ['卖出', count('sell')],
+    ['买入', count('buy')]
+  ]
+    .filter(([, n]) => n)
+    .map(([label, n]) => `${label} ${n} 只`)
+    .join('、');
+  const headline = todo
+    ? `建议${beforeCutoff ? '今天' : '下个交易日'}${todo}`
+    : pending
+      ? '正在算要不要动…'
+      : all.some((row) => row.result?.status === 'ready')
+        ? '现在不用操作'
+        : '暂时给不出建议';
+  const note = pending
+    ? `已算好 ${all.length - pending}/${all.length} 只`
+    : [basis, todo && beforeCutoff ? '15:00 前提交' : '', '仅供参考'].filter(Boolean).join(' · ');
+  const limit = Math.max(3, Math.min(5, moves.length));
+  const hidden = rows.length - limit;
 
   return (
-    <section className="glass" style={{ marginTop: 10, padding: '12px 16px' }} aria-labelledby="today-signals-title">
-      {held.map((fund) => (
-        <FundSignalProbe
-          key={fund.code}
-          fund={fund}
-          share={Number(positions[fund.code].share)}
-          masked={masked}
-          onResult={onResult}
-        />
+    <div>
+      {funds.map((fund) => (
+        <FundSignalProbe key={fund.code} fund={fund} useEstimate={useEstimate} onResult={onResult} />
       ))}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id="today-signals-title" className="text-sm font-semibold">
-          今日交易建议
+      <div className={styles.head}>
+        <h2 id="daily-brief-title">
+          <span role="status">{headline}</span>
         </h2>
-        <span className="text-xs text-[var(--muted)]" role="status">
-          {loading
-            ? `正在计算 ${held.length - loading}/${held.length}`
-            : `${held.length} 只持仓 · ${estimated ? '按盘中估值' : '按最新净值'} · 按各基金回测参数`}
-        </span>
+        <span className={styles.meta}>{note}</span>
       </div>
-      {actions.length ? (
-        <ul className="mt-2 flex flex-col gap-2">
-          {actions.map(({ fund, result }) => (
-            <li key={fund.code} className="flex flex-col gap-0.5">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                {onOpenFund ? (
-                  <button
-                    type="button"
-                    className="text-left text-sm font-medium underline-offset-2 hover:underline"
-                    onClick={() => onOpenFund(fund)}
-                  >
-                    {fund.name}
-                  </button>
-                ) : (
-                  <span className="text-sm font-medium">{fund.name}</span>
-                )}
-                <span className={cn('text-sm font-semibold', TONE_CLASS[result.tone])}>{result.headline}</span>
-              </div>
-              <p className="text-xs text-[var(--muted)]">{result.reason}</p>
-              {result.outlook ? (
-                <p className="text-xs text-[var(--muted)]">
-                  历史同类情况 5 日后平均 {result.outlook.similar.mean >= 0 ? '+' : '−'}
-                  {Math.abs(result.outlook.similar.mean).toFixed(2)}%，上涨概率{' '}
-                  {result.outlook.similar.upRate.toFixed(0)}% （平常 {result.outlook.base.upRate.toFixed(0)}%）
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : !loading ? (
-        <p className="mt-2 text-sm">今天所有持仓都不需要操作。</p>
+      <ul className={styles.list}>
+        {(expanded ? rows : rows.slice(0, limit)).map(({ fund, result }) => (
+          <li key={fund.code}>
+            <FundRow
+              fund={fund}
+              result={result}
+              masked={masked}
+              onOpen={openableCodes.has(fund.code) ? () => onOpenFund(fund.code) : null}
+            />
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 ? (
+        <button
+          type="button"
+          className={styles.textButton}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? '收起' : `其余 ${hidden} 只`}
+        </button>
       ) : null}
-      {calm.length && actions.length ? (
-        <p className="mt-2 text-xs text-[var(--muted)]">
-          其余 {calm.length} 只不操作：{calm.map(({ fund }) => fund.name).join('、')}
-        </p>
-      ) : null}
-      {failed.length ? (
-        <p className="mt-1 text-xs text-[var(--muted)]">
-          {failed.map(({ fund }) => fund.name).join('、')} 净值历史加载失败或不足 30 天，暂无建议。
-        </p>
-      ) : null}
-      <p className="mt-2 text-[11px] text-[var(--muted)]">
-        规则信号，假设过去都按同一回测规则操作；参数在基金详情「回测」里调整。仅供参考，不构成投资建议。
-      </p>
-    </section>
+    </div>
   );
 }
