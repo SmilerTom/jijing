@@ -1,24 +1,18 @@
 import { useCallback, useRef } from 'react';
-import { isArray, isNumber, isString } from 'lodash';
+import { isArray, isNumber } from 'lodash';
 import { useStorageStore } from '../stores';
-import { formatDate, nowInTz, toTz, isNavUpdated } from '../lib/fundHelpers';
-import { countTradingDaysBetween, isTradingDay } from '../lib/tradingCalendar';
-import { isMarketOpen } from '../lib/fundValuation.mjs';
+import { formatDate } from '../lib/fundHelpers';
+import { getTodayQuote } from '../lib/fundValuation.mjs';
 
 /**
  * 基金持仓与当日/累计收益计算逻辑自定义 Hook
  * @param {object} deps
  * @param {string | null} deps.activeGroupId - 当前活跃分组 ID
+ * @param {string} [deps.sessionDate] - 今天的日期；没开盘（含休市日）为空，此时没有当日收益
  */
-export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
+export function useHoldingProfit({ activeGroupId, sessionDate } = {}) {
   const todayStr = formatDate();
-  const now = nowInTz();
-  const marketOpen =
-    isMarketOpenNow ??
-    isMarketOpen({ isTradingDay: isTradingDay(now), currentMinutes: now.hour() * 60 + now.minute() });
   const cacheRef = useRef(new Map());
-
-  const tradingDayLagRef = useRef(new Map());
 
   const getHoldingProfit = useCallback(
     (fund, holding, scopeGroupIdOverride) => {
@@ -26,30 +20,8 @@ export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
 
       const txScope = scopeGroupIdOverride !== undefined ? scopeGroupIdOverride : activeGroupId;
 
-      const confirmDays = Number(fund.confirmDays) || 1;
-      const isDelayedConfirmFund = Number.isFinite(confirmDays) && confirmDays >= 2;
-      const hasExactTodayData = isString(fund.jzrq) && fund.jzrq === todayStr;
-      const hasTodayData = isNavUpdated(fund.jzrq, todayStr, fund.confirmDays);
-      const hasTodayValuation =
-        !fund.noValuation && Number(fund.gsz) > 0 && isString(fund.gztime) && fund.gztime.startsWith(todayStr);
-      let navTradingDayLag = null;
-      if (isDelayedConfirmFund && isString(fund.jzrq) && fund.jzrq) {
-        const lagKey = `${fund.jzrq}_${todayStr}`;
-        if (tradingDayLagRef.current.has(lagKey)) {
-          navTradingDayLag = tradingDayLagRef.current.get(lagKey);
-        } else {
-          navTradingDayLag = countTradingDaysBetween(fund.jzrq, todayStr, toTz);
-          tradingDayLagRef.current.set(lagKey, navTradingDayLag);
-        }
-      }
-      const shouldUseConfirmedNav =
-        (hasExactTodayData || (isDelayedConfirmFund ? hasTodayData && navTradingDayLag === 1 : hasTodayData)) &&
-        (!marketOpen || hasExactTodayData);
-      // T+2 等延迟基金：净值日期只落后 1 个交易日时用确权净值；否则仅在今日估值存在时用估值。
-      const useValuation = hasTodayValuation && !shouldUseConfirmedNav;
-      const canCalcTodayProfit = shouldUseConfirmedNav || useValuation;
-      const profitBasisDate =
-        canCalcTodayProfit && !useValuation && isString(fund.jzrq) && fund.jzrq ? fund.jzrq : todayStr;
+      const todayQuote = getTodayQuote(fund, sessionDate);
+      const canCalcTodayProfit = todayQuote !== null;
 
       // 分红与基本份额相关的计算缓存
       const currentStore = useStorageStore.getState();
@@ -67,7 +39,6 @@ export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
         cached.dividendMethod === holding.dividendMethod &&
         cached.txScope === txScope &&
         cached.todayStr === todayStr &&
-        cached.profitBasisDate === profitBasisDate &&
         cached.canCalcTodayProfit === canCalcTodayProfit;
 
       let extraShares = 0;
@@ -147,7 +118,7 @@ export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
           let buyToday = 0;
           let sellToday = 0;
           for (const tx of scopedTxs) {
-            if (!tx || !tx.date || tx.date < profitBasisDate) continue;
+            if (!tx || !tx.date || tx.date < todayStr) continue;
             if (tx.isHistoryOnly) continue;
             const s = Number(tx.share);
             if (!Number.isFinite(s) || s <= 0) continue;
@@ -166,7 +137,6 @@ export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
           dividendMethod: holding.dividendMethod,
           txScope,
           todayStr,
-          profitBasisDate,
           canCalcTodayProfit,
           extraShares,
           dividendCash,
@@ -179,57 +149,14 @@ export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
         effectiveShare += extraShares;
       }
 
-      let currentNav;
-      let profitToday;
+      // 持仓金额用最近公布的净值，没有净值时才退回估值
+      const exactNav = Number(fund.dwjz) || Number(fund.gsz);
+      if (!exactNav) return null;
 
-      if (!useValuation) {
-        // 使用确权净值 (dwjz)
-        currentNav = Number(fund.dwjz);
-        if (!currentNav) return null;
+      // 当日收益率的分母是昨日市值，所以等于当天涨跌幅，与持仓成本无关
+      const baseToday = todayQuote ? shareForTodayProfit * todayQuote.prevNav : 0;
+      const profitToday = todayQuote ? shareForTodayProfit * todayQuote.nav - baseToday : null;
 
-        if (canCalcTodayProfit) {
-          const amount = shareForTodayProfit * currentNav;
-          // 优先使用昨日净值直接计算（更精确，避免涨跌幅四舍五入误差）
-          const lastNav = fund.lastNav != null && fund.lastNav !== '' ? Number(fund.lastNav) : null;
-          if (lastNav && Number.isFinite(lastNav) && lastNav > 0) {
-            profitToday = (currentNav - lastNav) * shareForTodayProfit;
-          } else {
-            const gz = isString(fund.gztime) ? toTz(fund.gztime) : null;
-            const jz = isString(fund.jzrq) ? toTz(fund.jzrq) : null;
-            const preferGszzl =
-              !!gz && !!jz && gz.isValid() && jz.isValid() && gz.startOf('day').isAfter(jz.startOf('day'));
-
-            let rate;
-            if (preferGszzl) {
-              rate = Number(fund.gszzl);
-            } else {
-              const zzl = fund.zzl !== undefined ? Number(fund.zzl) : Number.NaN;
-              rate = Number.isFinite(zzl) ? zzl : Number(fund.gszzl);
-            }
-            if (!Number.isFinite(rate)) rate = 0;
-            profitToday = amount - amount / (1 + rate / 100);
-          }
-        } else {
-          profitToday = null;
-        }
-      } else {
-        // 否则使用估值
-        currentNav = isNumber(fund.gsz) ? fund.gsz : Number(fund.dwjz);
-
-        if (!currentNav) return null;
-
-        if (canCalcTodayProfit) {
-          const amount = shareForTodayProfit * currentNav;
-          // 估算涨幅
-          const gzChange = Number(fund.gszzl) || 0;
-          profitToday = amount - amount / (1 + gzChange / 100);
-        } else {
-          profitToday = null;
-        }
-      }
-
-      // 持仓金额强制使用确权净值
-      const exactNav = Number(fund.dwjz) || currentNav;
       const amount = effectiveShare * exactNav;
 
       // 总收益 = (确权净值 * 当前有效份额) - 成本总额 + 现金分红
@@ -242,10 +169,10 @@ export function useHoldingProfit({ activeGroupId, isMarketOpenNow } = {}) {
         nav: exactNav,
         profitToday,
         profitTotal,
-        principalToday: isNumber(holding.cost) ? holding.cost * shareForTodayProfit : 0
+        baseToday
       };
     },
-    [todayStr, activeGroupId, marketOpen]
+    [todayStr, activeGroupId, sessionDate]
   );
 
   return { getHoldingProfit };

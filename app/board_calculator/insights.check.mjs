@@ -92,6 +92,20 @@ check('信号去重、满 5 个交易日才结算，结果固定', () => {
   assert.equal(summary.enoughSamples, false);
 });
 
+check('跟趋势的建议一直挂着时同一轮只记一次，换方向或新一轮再记', () => {
+  const add = (log, status, date, since) => recordSignal(log, { status, date, since, nav: 1 });
+  const dates = (log) => log.signals.map((item) => `${item.date.slice(5)} ${item.status}`);
+  let log = add(null, 'sell', '2026-10-26', '2026-10-26');
+  log = add(log, 'sell', '2026-12-24', '2026-10-26');
+  assert.deepEqual(dates(log), ['10-26 sell']);
+  log = add(log, 'buy', '2026-12-25', '2026-10-26'); // 走弱途中急跌，先买回
+  log = add(log, 'sell', '2027-01-08', '2026-10-26'); // 弹回后又要减
+  log = add(log, 'sell', '2027-06-01', '2027-06-01'); // 新一轮走弱
+  assert.deepEqual(dates(log), ['10-26 sell', '12-25 buy', '01-08 sell', '06-01 sell']);
+  // 从有均线起就一直走弱，没有开始日期，也算同一轮
+  assert.equal(add(add(null, 'sell', '2026-10-01', ''), 'sell', '2026-12-01', '').signals.length, 1);
+});
+
 check('记录决定后可对比之后的净值', () => {
   const log = recordDecision(null, { ratio: 0.5, status: 'stop', date: '2026-10-01', nav: 2, at: 'x' });
   assert.equal(summarizeSignals(log).decisions[0].ratio, 0.5);

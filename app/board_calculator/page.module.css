@@ -79,19 +79,6 @@
   color: var(--text);
   font-size: 13px;
 }
-.riskBar {
-  height: 10px;
-  margin-top: 8px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--muted) 18%, transparent);
-  border-radius: 5px;
-}
-.riskBar i {
-  display: block;
-  height: 100%;
-  background: var(--risk-color);
-  border-radius: 5px;
-}
 .riskMuted {
   margin: 6px 0 0;
   color: var(--muted);
@@ -111,26 +98,6 @@
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-}
-.riskSpark {
-  display: block;
-  width: 100%;
-  height: 64px;
-  margin-top: 6px;
-}
-.riskSparkZone {
-  fill: color-mix(in srgb, var(--danger) 12%, transparent);
-}
-.riskSparkStop {
-  stroke: var(--danger);
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
-}
-.riskSparkLine {
-  fill: none;
-  stroke: var(--risk-color);
-  stroke-width: 2.5;
-  vector-effect: non-scaling-stroke;
 }
 .trendRow {
   display: flex;
@@ -236,13 +203,9 @@
   stroke: var(--border);
 }
 .forecastAxis,
-.forecastStopText,
 .forecastMedianText {
   fill: var(--muted);
   font-size: 11px;
-}
-.forecastStopText {
-  fill: var(--danger);
 }
 .forecastMedianText {
   fill: var(--risk-warn);
@@ -453,10 +416,10 @@
   color: var(--success) !important;
 }
 .buy {
-  color: var(--primary) !important;
+  color: var(--trade-buy) !important;
 }
 .sell {
-  color: var(--danger) !important;
+  color: var(--trade-sell) !important;
 }
 
 .flowForm {
@@ -512,40 +475,6 @@
   color: var(--primary);
   border-color: var(--primary);
 }
-.strategyFields {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.strategyField {
-  display: grid;
-  min-width: 0;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 11px;
-}
-.strategyInputWrap {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  background: var(--input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.strategyInputWrap:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-  border-color: var(--primary);
-}
-.strategyPrefix {
-  flex: 0 0 auto;
-  padding-left: 8px;
-  color: var(--text);
-  font-size: 11px;
-  white-space: nowrap;
-}
 .strategyInput {
   flex: 1 1 auto;
   width: 0;
@@ -561,58 +490,12 @@
 .strategyInput:focus {
   outline: none;
 }
-.strategyInputWrap em {
-  flex: 0 0 auto;
-  padding-right: 8px;
-  color: var(--text);
-  font-style: normal;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.strategyField small {
-  min-height: 15px;
-  color: var(--muted);
-  font-size: 10px;
-}
 
 .strategyNote {
   display: block;
   margin: 10px 0 0;
   color: var(--muted);
   font-size: 12px;
-}
-.strategyConfirmation {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 12px;
-}
-.strategyConfirmation label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.strategyConfirmation input {
-  width: 180px;
-  max-width: 100%;
-  background: var(--input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.strategyConfirmation button {
-  min-height: 44px;
-}
-.strategyConfirmation button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-@media (max-width: 900px) {
-  .strategyFields {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 .attribution {
   margin-top: 8px;
@@ -653,12 +536,6 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   justify-content: space-between;
-}
-
-.resetConfirm {
-  display: inline;
-  margin-left: 4px;
-  color: var(--text);
 }
 .noEdge {
   margin: 6px 0 0;
@@ -763,26 +640,17 @@
   .flowForm {
     grid-template-columns: 1fr 1fr;
   }
-  .strategyFields {
-    grid-template-columns: 1fr 1fr;
-  }
 
   .flowSubmit {
     min-height: 28px;
   }
 }
 @container (max-width: 860px) {
-  .strategyFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .flowForm {
     grid-template-columns: 1fr 1fr;
   }
 }
 @container (max-width: 560px) {
-  .strategyFields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .flowForm {
     grid-template-columns: 1fr;
   }
@@ -790,13 +658,6 @@
   .scenarioGrid {
     grid-template-columns: 1fr;
   }
-}
-
-.modeSwitch {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .segButton {
   min-height: 44px;
@@ -813,180 +674,11 @@
 .segButton:hover {
   border-color: var(--primary);
 }
-.segActive {
-  color: var(--primary);
-  background: var(--tabs-trigger-active-bg);
-  border-color: var(--primary);
-}
-
-.bandLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0 0 8px;
-  padding: 0;
-  color: var(--muted);
-  font-size: 12px;
-  list-style: none;
-}
-.bandLegend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.bandChartWrap {
-  min-width: 0;
-}
-.bandZoomBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-bottom: 8px;
-}
-.bandZoomActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.bandZoomActions .segButton:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.bandZoomActions .segButton:focus-visible,
-.bandChart:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-.bandZoomRange {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.bandZoomRange span {
-  margin-left: 8px;
-}
-.bandZoomSliderLabel {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.bandZoomSliderLabel input {
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  accent-color: var(--primary);
-}
-.bandZoomSliderLabel input:disabled {
-  opacity: 0.45;
-}
-.bandChart {
-  position: relative;
-  width: 100%;
-  min-width: 0;
-  height: 320px;
-  overflow: hidden;
-  user-select: none;
-}
-.bandChartZoomed {
-  cursor: grab;
-  touch-action: pan-y;
-}
-.bandChartZoomed:active {
-  cursor: grabbing;
-}
-.bandFields .strategyInput {
-  min-height: 44px;
-}
-.bandEmpty {
-  margin: 0;
-  padding: 56px 16px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.bandLabel {
-  margin: 14px 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.periodGrid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
-}
 .bandHint {
   display: block;
   margin-top: 6px;
   color: var(--muted);
   font-size: 12px;
-}
-.bandFields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
-  gap: 12px;
-  margin-top: 12px;
-}
-.bandBar {
-  display: flex;
-  gap: 2px;
-  height: 12px;
-}
-.bandBar i:first-child {
-  background: var(--chart-1);
-  border-radius: 4px 0 0 4px;
-}
-.bandBar i:last-child {
-  flex: 1 1 0;
-  border-radius: 0 4px 4px 0;
-}
-.bandBarSleeve {
-  background: var(--chart-2);
-}
-.bandBarCash {
-  background: var(--muted);
-}
-.bandSplit {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-  margin-top: 6px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.strategyFields[hidden] {
-  display: none;
-}
-
-.bandCardHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  margin-bottom: 8px;
-}
-
-.bandSignals {
-  max-height: 320px;
-  overflow-y: auto;
-}
-@media (max-width: 480px) {
-  .periodGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-.periodGrid .segButton {
-  padding: 0 2px;
-  white-space: nowrap;
 }
 
 /* 更多分析：今日对比 + 分页内容 */
@@ -1044,7 +736,6 @@
 }
 .advisor {
   --risk-warn: #fbbf24;
-  --risk-color: var(--muted);
   container-type: inline-size;
   display: grid;
   gap: 16px;
@@ -1056,19 +747,14 @@
 :global([data-theme='light']) .advisor {
   --risk-warn: #b45309;
 }
-.riskTone_low {
-  --risk-color: var(--success);
-}
-.riskTone_mid {
-  --risk-color: var(--risk-warn);
-}
-.riskTone_high {
-  --risk-color: var(--danger);
-}
 .advisor button:focus-visible,
 .advisor [role='tabpanel']:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+/* 各块的间距统一由 gap 给，建议卡自带的外边距不要 */
+.advisor > section {
+  margin: 0;
 }
 .advisor input,
 .advisor select {
@@ -1120,61 +806,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-
-.verdict {
-  --verdict-color: var(--muted);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--verdict-color);
-  border-radius: var(--radius);
-}
-.verdict_alert {
-  --verdict-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 6%, var(--card));
-}
-.verdict_chance {
-  --verdict-color: var(--success);
-  background: color-mix(in srgb, var(--success) 6%, var(--card));
-}
-.verdict_calm {
-  --verdict-color: var(--primary);
-}
-.verdictMain {
-  flex: 1 1 420px;
-  min-width: 0;
-}
-.verdictMain h3 {
-  margin: 6px 0 0;
-  color: var(--verdict-color);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.verdict_calm .verdictMain h3 {
-  color: var(--text);
-}
-.verdictAdvice {
-  margin: 8px 0 0;
-  font-size: 15px;
-  font-weight: 500;
-}
-.verdictDetail {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.verdictMeter {
-  max-width: 420px;
-  margin-top: 12px;
-  --risk-color: var(--verdict-color);
-}
 .primaryAction {
   min-height: 44px;
   padding: 0 20px;
@@ -1197,7 +828,7 @@
 
 .kpiGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1293,9 +924,6 @@
   margin-top: 4px;
   font-size: 14px;
 }
-.allocation {
-  margin-top: 4px;
-}
 .advisorFootnote {
   margin: 0;
   color: var(--muted);
@@ -1360,22 +988,6 @@
 .marketAnalysis > .riskMuted {
   margin: 0;
 }
-.actionPane .strategyConfirmation {
-  margin: 0;
-}
-.modeRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-}
-.modeRow .modeSwitch {
-  flex: 0 1 auto;
-}
-.settingsBlock {
-  display: grid;
-  gap: 10px;
-}
 .historyBlock {
   display: grid;
   gap: 10px;
@@ -1411,17 +1023,6 @@
   margin: 0;
 }
 
-@container (max-width: 720px) {
-  .kpiGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .kpi:nth-child(3) {
-    border-left: 0;
-  }
-  .kpi:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
-}
 @media (max-width: 640px) {
   .advisor {
     gap: 12px;
@@ -1437,12 +1038,8 @@
   .advisorQuote div {
     text-align: left;
   }
-  .verdict,
   .advisorCard {
     padding: 16px;
-  }
-  .verdictMain h3 {
-    font-size: 19px;
   }
   .primaryAction {
     width: 100%;
@@ -1616,17 +1213,6 @@
   outline: 2px solid var(--primary);
   outline-offset: 0;
 }
-.checkRow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-}
-.checkRow input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--primary);
-}
 .tradeActions {
   display: flex;
   flex-wrap: wrap;
@@ -1635,42 +1221,6 @@
 }
 .tradeActions .riskMuted {
   margin: 0;
-}
-
-.backtestVerdict {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.7;
-}
-.backtestVerdict b {
-  margin: 0 2px;
-}
-.curveFigure {
-  margin: 0;
-}
-.curveChart {
-  display: block;
-  width: 100%;
-  height: 140px;
-}
-.curveHold,
-.curveStrategy {
-  fill: none;
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
-}
-.curveHold {
-  stroke: var(--muted);
-  stroke-dasharray: 4 3;
-}
-.curveStrategy {
-  stroke: var(--primary);
-}
-.legendStrategy {
-  background: var(--primary);
-}
-.legendHold {
-  background: var(--muted);
 }
 
 .noticeList {
@@ -1824,7 +1374,6 @@
     margin: 0;
   }
   .advisorCard,
-  .verdict,
   .kpiGrid {
     break-inside: avoid;
   }
@@ -1832,14 +1381,12 @@
 
 /* ===== 基金详情 · 回测 ===== */
 .lab {
-  display: grid;
-  gap: 12px;
+  container-type: inline-size;
   min-width: 0;
   color: var(--text);
   font-size: 13px;
 }
-.labToolbar,
-.labZoom {
+.labToolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 14px;
@@ -1876,20 +1423,38 @@
 }
 .labSeg button:focus-visible,
 .labChart:focus-visible,
-.labParams > summary:focus-visible {
+.labFold > summary:focus-visible,
+.labNote > summary:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.labParams {
-  padding: 10px 12px;
-  background: var(--secondary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+/* 其余内容默认收起，一行一个，只占标题的高度 */
+.labFold {
+  border-top: 1px solid var(--border);
 }
-.labParams > summary {
-  min-height: 28px;
+.labFold > summary {
+  min-height: 44px;
   font-weight: 600;
+  line-height: 44px;
   cursor: pointer;
+}
+.labFold > summary:hover {
+  color: var(--primary);
+}
+.labFold > summary span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.labFoldBody {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 16px;
+}
+.labFoldBody .riskMuted {
+  margin: 0;
 }
 .labGrid {
   display: grid;
@@ -1949,9 +1514,21 @@
   height: 16px;
   accent-color: var(--primary);
 }
-.labVerdict {
-  margin: 0;
-  font-size: 14px;
+.labNote {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.labNote > summary {
+  width: fit-content;
+  line-height: 28px;
+  cursor: pointer;
+}
+.labNote > summary:hover {
+  color: var(--text);
+}
+.labNote p {
+  margin: 0 0 4px;
 }
 .labLegend {
   display: flex;
@@ -2015,6 +1592,18 @@
   height: 100%;
   background: var(--primary);
 }
+.lab .miniTable {
+  margin-top: 0;
+}
+.optTable td:first-child {
+  line-height: 1.6;
+  white-space: normal;
+}
+.optTable small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
 .labLog {
   max-height: 360px;
   overflow: auto;
@@ -2031,77 +1620,94 @@
   color: var(--muted);
   font-size: 12px;
 }
-.labToolbar .labGroupLabel + .labSeg,
-.labZoom .labGroupLabel + .labSeg {
-  margin-left: -8px;
-}
 
-/* 今日信号 */
-.signalCard {
-  --signal-color: var(--muted);
+/* 左边看现在在哪，右边选规则；窄屏上下排 */
+.labMain {
   display: grid;
-  gap: 6px;
-  padding: 14px 16px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--signal-color);
-  border-radius: 8px;
+  gap: 24px 32px;
+  margin-bottom: 20px;
 }
-.signal_sell {
-  --signal-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 6%, var(--card));
-}
-.signal_buy {
-  --signal-color: var(--success);
-  background: color-mix(in srgb, var(--success) 6%, var(--card));
-}
-.signal_warn {
-  --signal-color: var(--chart-5);
-}
-.signal_calm {
-  --signal-color: var(--primary);
-}
-.signalEyebrow {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.signalCard h4 {
-  margin: 0;
-  color: var(--signal-color);
-  font-size: 18px;
-  font-weight: 600;
-}
-.signal_calm h4 {
-  color: var(--text);
-}
-.signalReason {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-}
-.signalFacts {
+.labPane {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 6px 16px;
-  margin: 4px 0;
-}
-.signalFacts div {
+  gap: 10px;
+  align-content: start;
   min-width: 0;
 }
-.signalFacts dt {
+.labPane .riskMuted {
+  margin: 0;
+}
+@container (min-width: 900px) {
+  .labMain {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+.ruleTable td {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ruleTable tbody th {
+  padding: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+.ruleTable label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.ruleTable input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+/* 站点没设 color-scheme，深色主题下没选中的单选框会是一团白 */
+.lab input[type='radio'],
+.lab input[type='checkbox'] {
+  color-scheme: dark;
+}
+:global([data-theme='light']) .lab input[type='radio'],
+:global([data-theme='light']) .lab input[type='checkbox'] {
+  color-scheme: light;
+}
+.ruleTable tr[data-active='true'] {
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+}
+.ruleTable tr[data-active='true'] th {
+  font-weight: 600;
+}
+.ruleHint {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+}
+.signalEyebrow {
   color: var(--muted);
   font-size: 12px;
-}
-.signalFacts dd {
-  margin: 0;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 .signalOutlook {
   display: grid;
-  gap: 6px;
-  margin-top: 6px;
-  padding-top: 10px;
+  gap: 4px;
+  max-width: 520px;
+}
+.signalOutlook .miniTable th,
+.signalOutlook .miniTable td {
+  padding: 4px 0;
+  border: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.signalOutlook tbody tr:nth-child(odd) th,
+.signalOutlook tbody tr:nth-child(odd) td {
+  padding-top: 8px;
   border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+.signalOutlook tbody tr:nth-child(odd) th {
+  color: var(--text);
+}
+.signalOutlook tbody tr:nth-child(even) td {
+  color: var(--muted);
 }

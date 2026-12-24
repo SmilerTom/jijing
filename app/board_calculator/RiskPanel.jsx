@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import dayjs from 'dayjs';
 import { Building2, CalendarDays, ChartLine, Coins, Scale, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import {
   fetchEastmoneySectorQuotesBatch,
@@ -15,17 +14,9 @@ import {
   fetchSectorNews
 } from '@/app/api/fund';
 import * as qk from '@/app/lib/query-keys';
-import { isTradingDay } from '@/app/lib/tradingCalendar';
+import { formatDate } from '@/app/lib/fundHelpers';
 import { cn } from '@/lib/utils';
-import {
-  analyzeSectorTrend,
-  buildRiskAlerts,
-  classifyRisk,
-  drawdownSeries,
-  forecastFund,
-  sectorKeyword,
-  toNavSeries
-} from './risk.mjs';
+import { analyzeSectorTrend, buildRiskAlerts, forecastFund, sectorKeyword, toNavSeries } from './risk.mjs';
 import { attributeMove, classifyAnnouncement, evaluateDecision, summarizeSignals } from './insights.mjs';
 import Tabs from './Tabs';
 import NewsReader from '@/app/components/NewsReader';
@@ -40,39 +31,10 @@ const signed = (value, digits = 2) =>
 const percent = (value) => `${Math.round(value * 100)}%`;
 const toneClass = (value) => (value > 0 ? styles.up : value < 0 ? styles.down : '');
 
-function DrawdownChart({ points, stopLine, level }) {
-  if (points.length < 2) return null;
-  const top = Math.max(stopLine * 1.1, ...points.map((item) => item.drawdown), 1);
-  const y = (value) => 6 + (value / top) * 56;
-  const x = (index) => (index / (points.length - 1)) * 600;
-  const latest = points.at(-1).drawdown;
-  return (
-    <svg
-      className={styles.riskSpark}
-      viewBox="0 0 600 70"
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={`近 ${points.length} 个交易日回落幅度，最新 ${latest.toFixed(2)}%，止损线 ${stopLine}%`}
-    >
-      <rect x="0" y={y(stopLine)} width="600" height={70 - y(stopLine)} className={styles.riskSparkZone} />
-      <line x1="0" x2="600" y1={y(stopLine)} y2={y(stopLine)} className={styles.riskSparkStop} />
-      <polyline
-        className={cn(styles.riskSparkLine, styles[`riskTone_${level}`])}
-        points={points.map((item, index) => `${x(index)},${y(item.drawdown)}`).join(' ')}
-      />
-    </svg>
-  );
-}
-
-function ForecastChart({ navs, forecast, stopNav }) {
+function ForecastChart({ navs, forecast }) {
   const past = navs.slice(-10).map((item) => item.nav);
   const toNav = (change) => forecast.startNav * (1 + change / 100);
-  const values = [
-    ...past,
-    forecast.startNav,
-    ...forecast.bands.flatMap((band) => [toNav(band.p10), toNav(band.p90)]),
-    ...(stopNav > 0 ? [stopNav] : [])
-  ];
+  const values = [...past, forecast.startNav, ...forecast.bands.flatMap((band) => [toNav(band.p10), toNav(band.p90)])];
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || max * 0.01;
@@ -93,14 +55,6 @@ function ForecastChart({ navs, forecast, stopNav }) {
       role="img"
       aria-label={`以预测起点为 0% 的过去 ${past.length} 日涨跌幅和未来 ${forecast.days} 日预测区间：中位 ${signed(forecast.median)}，80% 区间 ${signed(forecast.low)} 至 ${signed(forecast.high)}`}
     >
-      {stopNav > 0 ? (
-        <>
-          <line x1="0" x2="600" y1={y(stopNav)} y2={y(stopNav)} className={styles.riskSparkStop} />
-          <text x="4" y={y(stopNav) - 4} className={styles.forecastStopText}>
-            止损线 {signed((stopNav / forecast.startNav - 1) * 100)}
-          </text>
-        </>
-      ) : null}
       <line x1="360" x2="360" y1="4" y2="172" className={styles.forecastDivider} />
       <text x="354" y="14" textAnchor="end" className={styles.forecastAxis}>
         当前 0%
@@ -141,7 +95,8 @@ const ANALYSIS_TABS = [
   ['news', '资讯']
 ];
 
-const SIGNAL_LABEL = { stop: '触发止损线', sell: '达到卖出线', buy: '达到买回线' };
+// stop 是旧规则留下的记录
+const SIGNAL_LABEL = { stop: '触发止损线', sell: '建议卖出', buy: '建议买入' };
 
 function AttributionLine({ attribution }) {
   return (
@@ -245,21 +200,11 @@ function NewsList({ query, emptyText, onRead, showNoticeLevel = false, today = '
   );
 }
 
-export default function MarketAnalysis({ fundId, fund, history, reminder, strategy, active }) {
+export default function MarketAnalysis({ fundId, fund, history, quote, isTradingDay, sessionDate, active }) {
   const [newsTab, setNewsTab] = useState('sector');
   const [tab, setTab] = useState('trend');
   const [readingNews, setReadingNews] = useState(null);
-  const state = reminder.strategyState || {};
-  const risk = classifyRisk(state);
-  const bandMode = strategy?.mode === 'band';
-  // 均线带模式不设止损线，不能沿用涨跌滚仓的回落参数
-  const stopLine = bandMode ? NaN : Number(strategy?.stopDrawdown);
-  const peakNav = Number(reminder.cycle?.peakNav);
-  const stopNav =
-    strategy?.mode !== 'band' && peakNav > 0 && stopLine > 0 && stopLine < 100 ? peakNav * (1 - stopLine / 100) : null;
-
   const officialNavs = toNavSeries(history);
-  const quote = reminder.signalQuote;
   const navs =
     quote?.estimated && quote.date > (officialNavs.at(-1)?.date || '')
       ? [...officialNavs, { date: quote.date, nav: quote.nav }]
@@ -325,12 +270,11 @@ export default function MarketAnalysis({ fundId, fund, history, reminder, strate
   const forecast = forecastFund({
     navs: officialNavs,
     startNav: quote?.nav,
-    drift5: trend?.stats.medianForward5,
-    stopNav
+    drift5: trend?.stats.medianForward5
   });
   const fundPct = navs.length >= 2 ? (navs.at(-1).nav / navs.at(-2).nav - 1) * 100 : NaN;
-  const beijingToday = new Date(reminder.now.getTime() + 8 * 3600000).toISOString().slice(0, 10);
-  const comparable = quote?.estimated || quote?.date === beijingToday || !isTradingDay(dayjs(beijingToday));
+  // 重仓股报价是今天的，基金涨跌也得是今天的才能对比；休市时两边都停在最近一个交易日
+  const comparable = quote?.estimated || !isTradingDay || quote?.date === sessionDate;
   const attribution = comparable
     ? attributeMove({
         fundPct,
@@ -343,7 +287,6 @@ export default function MarketAnalysis({ fundId, fund, history, reminder, strate
     (item) => item.icon !== 'sector'
   );
   const weakSector = Number.isFinite(sectorPct) && Number.isFinite(benchmarkPct) && sectorPct < benchmarkPct - 0.5;
-  const points = drawdownSeries(navs, peakNav, 10, reminder.cycle?.startDate);
   const TrendIcon = trend?.direction === 'up' ? TrendingUp : trend?.direction === 'down' ? TrendingDown : Scale;
   const trendTone = trend?.direction === 'up' ? 'bull' : trend?.direction === 'down' ? 'bear' : 'neutral';
 
@@ -450,7 +393,6 @@ export default function MarketAnalysis({ fundId, fund, history, reminder, strate
             )}
             <div className={styles.riskSection}>
               <b>本基金走势提醒</b>
-              {stopLine > 0 ? <DrawdownChart points={points} stopLine={stopLine} level={risk.level} /> : null}
               {alerts.length ? (
                 <ul className={styles.alertList}>
                   {alerts.map((item) => {
@@ -482,18 +424,9 @@ export default function MarketAnalysis({ fundId, fund, history, reminder, strate
                   <b>
                     {signed(forecast.low, 1)} ~ {signed(forecast.high, 1)}
                   </b>
-                  {forecast.belowStop ? (
-                    <>
-                      ，当前已低于止损线（从跟踪最高值回落 <b>{signed(-stopLine)}</b>）
-                    </>
-                  ) : forecast.touchStop !== null ? (
-                    <>
-                      ，有 <b>{percent(forecast.touchStop)}</b> 的可能在 {forecast.days} 日内触及止损线
-                    </>
-                  ) : null}
                   。
                 </p>
-                <ForecastChart navs={navs} forecast={forecast} stopNav={stopNav} />
+                <ForecastChart navs={navs} forecast={forecast} />
                 <div className={styles.forecastLegend}>
                   <span>
                     <i className={styles.legendPast} />
@@ -535,7 +468,6 @@ export default function MarketAnalysis({ fundId, fund, history, reminder, strate
                         ? `板块同类信号后 5 日收益中位数 ${signed(trend.stats.medianForward5, 1)}，按波动率封顶`
                         : '板块数据缺失，按无方向处理'}
                     </li>
-                    {stopNav ? <li>触及止损概率：模拟 2000 条 5 日路径，统计跌破止损线的比例</li> : null}
                     <li>不含突发消息、政策和资金面变化，越往后误差越大</li>
                   </ul>
                 </details>
@@ -569,7 +501,7 @@ export default function MarketAnalysis({ fundId, fund, history, reminder, strate
                 emptyText="暂无基金公告。"
                 onRead={setReadingNews}
                 showNoticeLevel
-                today={beijingToday}
+                today={formatDate()}
               />
             )}
             <p className={styles.riskMuted}>资讯来自东方财富。</p>

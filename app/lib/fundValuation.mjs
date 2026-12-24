@@ -1,4 +1,6 @@
-import { isArray } from 'lodash';
+import lodash from 'lodash';
+
+const { isArray } = lodash;
 
 export const hasFundEstimate = (fund) =>
   (fund?.gsz != null && fund.gsz !== '' && Number.isFinite(Number(fund.gsz))) ||
@@ -8,6 +10,30 @@ export const shouldShowTradingSessionData = ({ dataDate, todayStr, isTradingDay,
   if (!dataDate) return false;
   if (!isMarketOpen({ isTradingDay, currentMinutes })) return true;
   return String(dataDate).startsWith(todayStr);
+};
+
+/** 当天已经开过盘（午休、收盘后也算）；开盘前和休市日为 false */
+export const hasMarketOpened = ({ isTradingDay, currentMinutes }) =>
+  Boolean(isTradingDay) && currentMinutes >= 9 * 60 + 30;
+
+/**
+ * 当天的净值和昨日净值，当日收益和收益率都从这里算。当天净值已公布用净值，否则用当天估值。
+ * @param {string} sessionDate - 今天的日期；没开盘或休市时为空
+ * @returns {{ nav: number, prevNav: number } | null} 没开盘、休市或还没有当天数据时为 null
+ */
+export const getTodayQuote = (fund, sessionDate) => {
+  if (!sessionDate) return null;
+  const before = (value, rate) => value / (1 + (Number(rate) || 0) / 100);
+  const nav = Number(fund.dwjz);
+  if (nav > 0 && fund.jzrq === sessionDate) {
+    const lastNav = Number(fund.lastNav);
+    return { nav, prevNav: lastNav > 0 ? lastNav : before(nav, fund.zzl ?? fund.gszzl) };
+  }
+  const estimate = Number(fund.gsz);
+  if (estimate > 0 && !fund.noValuation && String(fund.gztime || '').startsWith(sessionDate)) {
+    return { nav: estimate, prevNav: before(estimate, fund.gszzl) };
+  }
+  return null;
 };
 
 export const isMarketOpen = ({ isTradingDay, currentMinutes }) =>

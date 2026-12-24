@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
+  getTodayQuote,
   hasFundEstimate,
+  hasMarketOpened,
   isMarketOpen,
   shouldAutoRefresh,
   shouldShowTradingSessionData,
@@ -91,5 +93,34 @@ assert.equal(
   shouldAutoRefresh({ isTradingDay: false, currentMinutes: 10 * 60, refreshOutsideTradingHours: true }),
   true
 );
+
+for (const [isTradingDay, currentMinutes, expected] of [
+  [true, 9 * 60 + 29, false],
+  [true, 9 * 60 + 30, true],
+  [true, 12 * 60, true],
+  [true, 20 * 60, true],
+  [false, 10 * 60, false]
+]) {
+  assert.equal(hasMarketOpened({ isTradingDay, currentMinutes }), expected, `${isTradingDay} ${currentMinutes}`);
+}
+
+const today = '2026-09-09';
+const estimated = {
+  dwjz: '2',
+  jzrq: '2026-09-08',
+  lastNav: '1.9',
+  zzl: 5.26,
+  gsz: 2.02,
+  gszzl: 1,
+  gztime: `${today} 09:24`
+};
+const published = { ...estimated, dwjz: '1.05', jzrq: today, lastNav: '1' };
+assert.equal(getTodayQuote(estimated, ''), null, '没开盘时，集合竞价的估值也不算');
+assert.equal(getTodayQuote(published, ''), null, '休市日补发的净值不算');
+assert.deepEqual(getTodayQuote(estimated, today), { nav: 2.02, prevNav: 2 });
+assert.deepEqual(getTodayQuote(published, today), { nav: 1.05, prevNav: 1 }, '净值公布后不再用估值');
+assert.equal(getTodayQuote({ ...published, lastNav: null, zzl: 5 }, today).prevNav.toFixed(4), '1.0000');
+assert.equal(getTodayQuote({ ...estimated, noValuation: true }, today), null);
+assert.equal(getTodayQuote({ ...estimated, gztime: '2026-09-08 15:00' }, today), null, '昨天的估值不算');
 
 console.log('fund valuation checks passed');

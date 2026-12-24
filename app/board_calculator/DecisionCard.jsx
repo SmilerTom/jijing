@@ -37,8 +37,8 @@ const toneOf = (value) => (value > 0 ? styles.up : value < 0 ? styles.down : '')
 
 export default function DecisionCard({ fundId, nav, estimated, presetRatio = null, onDecide }) {
   const { holdings, groupHoldings, transactions } = useStorageStore();
-  const preset = presetRatio > 0 && presetRatio < 1 ? Math.round(presetRatio * 20) / 20 : null;
-  const [ratioPercent, setRatioPercent] = useState(() => (preset ? Math.round(preset * 100) : 50));
+  const preset = presetRatio > 0 && presetRatio < 1 ? presetRatio : null;
+  const [ratioPercent, setRatioPercent] = useState(() => (preset ? Math.max(5, Math.round(preset * 20) * 5) : 50));
   const [now, setNow] = useState(() => new Date());
   const [decisionNote, setDecisionNote] = useState('');
   const sliderId = useId();
@@ -107,7 +107,7 @@ export default function DecisionCard({ fundId, nav, estimated, presetRatio = nul
     sellConfirmDate: settlement.confirmDate
   };
   const presetOptions = preset
-    ? [OPTIONS[0], { label: `卖出机动仓 ${Math.round(preset * 100)}%`, ratio: preset }, OPTIONS[2]]
+    ? [OPTIONS[0], { label: `按建议卖 ${Math.round(preset * 100)}%`, ratio: preset }, OPTIONS[2]]
     : OPTIONS;
   const options = presetOptions.map((option) => ({ ...option, ...simulateSale({ ...params, ratio: option.ratio }) }));
   const custom = simulateSale({ ...params, ratio: ratioPercent / 100 });
@@ -212,11 +212,13 @@ export default function DecisionCard({ fundId, nav, estimated, presetRatio = nul
           type="button"
           className={styles.strategyDefault}
           onClick={() => {
-            if (onDecide?.(ratioPercent / 100)) {
-              setDecisionNote(
-                ratioPercent === 0 ? '已记录：继续持有。' : `已记录：卖出 ${ratioPercent}%。这里只做记录，不会下单。`
-              );
-            }
+            setDecisionNote(
+              !onDecide(ratioPercent / 100)
+                ? '没记下来，浏览器存储写不进去。'
+                : ratioPercent === 0
+                  ? '已记录：继续持有。'
+                  : `已记录：卖出 ${ratioPercent}%。这里只做记录，不会下单。`
+            );
           }}
         >
           记录我的决定：{ratioPercent === 0 ? '继续持有' : `卖出 ${ratioPercent}%`}

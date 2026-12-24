@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { Bell, CircleCheck, Clock, Scale, TriangleAlert } from 'lucide-react';
+import { Info, TriangleAlert } from 'lucide-react';
 import {
   fetchFundAnnouncements,
   fetchFundHistory,
@@ -23,11 +23,16 @@ import {
 } from '@/app/board_calculator/decision.mjs';
 import { attributeMove, buildExposure, classifyAnnouncement, outflowStreak } from '@/app/board_calculator/insights.mjs';
 import { sectorKeyword, toNavSeries } from '@/app/board_calculator/risk.mjs';
+import { useIsMobile } from '@/app/hooks/useIsMobile';
 import * as qk from '@/app/lib/query-keys';
 import { isTradingDay, loadHolidaysForYears } from '@/app/lib/tradingCalendar';
+import { useModalStore } from '@/app/stores';
 import { storageStore } from '@/app/stores/storageStore';
 import { cn } from '@/lib/utils';
+import MobileFundCardDrawer from './MobileFundCardDrawer';
 import NewsReader from './NewsReader';
+import { FundDetailDialog } from './PcFundTable';
+import TodaySignals from './TodaySignals';
 import styles from './DailyBrief.module.css';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,9 +41,18 @@ const money = (value) =>
   `${value >= 0 ? '+' : '−'}¥${Math.abs(value).toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`;
 const signed = (value, digits = 2) => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(digits)}%`;
 const percent = (value) => `${Math.round(value * 100)}%`;
-const toneClass = (value) => (value > 0 ? styles.up : value < 0 ? styles.down : '');
 const boardHref = (fund) =>
   `/board_calculator?fundCode=${encodeURIComponent(fund.code)}&fundName=${encodeURIComponent(fund.name)}`;
+
+function Feed({ items, masked, onRead }) {
+  return (
+    <ul className={styles.feed}>
+      {items.map((item) => (
+        <FeedItem key={item.id} item={item} masked={masked} onRead={onRead} />
+      ))}
+    </ul>
+  );
+}
 
 function FeedItem({ item, masked, onRead }) {
   const body = (
@@ -63,16 +77,14 @@ function FeedItem({ item, masked, onRead }) {
   );
 }
 
-function ExposureView({ exposure, masked }) {
-  const top = exposure.sectors[0];
+function ExposureView({ exposure, driver, masked }) {
   return (
-    <details className={styles.fold}>
-      <summary>
-        <b>组合穿透</b>
-        <span className={styles.muted}>
-          {exposure.concentrated ? `${percent(top.share)} 的资金集中在${top.name}` : `${exposure.fundCount} 只基金`}
-        </span>
-      </summary>
+    <>
+      {driver ? (
+        <p className={styles.muted}>
+          今日影响最大：{driver.fund.name} {masked ? '' : money(driver.profitToday)}
+        </p>
+      ) : null}
       <ul className={styles.bars}>
         {exposure.sectors.slice(0, 6).map((sector) => (
           <li key={sector.name}>
@@ -105,16 +117,34 @@ function ExposureView({ exposure, masked }) {
       ) : (
         <p className={styles.muted}>已披露的重仓股里，没有多只基金同时持有的股票。</p>
       )}
-      <p className={styles.muted}>
-        重仓股只覆盖组合的 {percent(exposure.disclosedShare)}，来自基金定期报告，有滞后，实际持仓可能已变化。
-      </p>
-    </details>
+      <p className={styles.muted}>重仓股占组合 {percent(exposure.disclosedShare)}，来自定期报告，有滞后。</p>
+    </>
   );
 }
 
-export default function DailyBrief({ funds, holdings, groupHoldings, getHoldingProfit, masked = false }) {
+/**
+ * 默认只显示今天要做什么，其余内容点按钮才展开；当日盈亏在下面的资产卡片里，这里不重复。
+ * rows 是当前列表的行数据：列表里有的基金才能从建议直接打开详情，保证详情里的持仓口径与列表一致。
+ * sessionDate 为空表示今天还没开盘或休市，此时建议只按正式净值算。
+ */
+export default function DailyBrief({
+  funds,
+  holdings,
+  groupHoldings,
+  getHoldingProfit,
+  sessionDate,
+  masked = false,
+  rows: listRows,
+  getFundCardProps
+}) {
+  const isMobile = useIsMobile();
   const [now, setNow] = useState(() => new Date());
   const [readingNews, setReadingNews] = useState(null);
+  const [detailCode, setDetailCode] = useState(null);
+  const [openPanel, setOpenPanel] = useState(null);
+  // 详情里点删除会叠一层确认框，取消时不能把详情一起关掉
+  const confirmingDelete = useModalStore((s) => !!s.fundDeleteConfirm);
+  const ignoreNextDrawerCloseRef = useRef(false);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(timer);
@@ -124,6 +154,9 @@ export default function DailyBrief({ funds, holdings, groupHoldings, getHoldingP
     () => (funds || []).filter((fund) => resolvePosition(fund.code, holdings, groupHoldings)),
     [funds, holdings, groupHoldings]
   );
+  const openableCodes = useMemo(() => new Set(listRows.map((row) => row.code)), [listRows]);
+  const detailRow = listRows.find((row) => row.code === detailCode);
+  const closeDetail = () => setDetailCode(null);
   const codes = positions.map((fund) => fund.code);
   const codesKey = codes.join(',');
   const year = now.getFullYear();
@@ -194,7 +227,7 @@ export default function DailyBrief({ funds, holdings, groupHoldings, getHoldingP
     const position = resolvePosition(fund.code, holdings, groupHoldings);
     const bookProfits = position.books.map((book) => getHoldingProfit?.(fund, book.holding, book.groupId) || null);
     const amount = bookProfits.reduce((sum, profit) => sum + (Number.isFinite(profit?.amount) ? profit.amount : 0), 0);
-    const todayProfits = bookProfits.map((profit) => profit?.profitToday).filter(Number.isFinite);
+    const todayBooks = bookProfits.filter((profit) => Number.isFinite(profit?.profitToday));
     const history = historyQueries[index].data || [];
     const notices = noticeQueries[index].data || [];
     const stockData = stockQueries[index].data;
@@ -283,8 +316,7 @@ export default function DailyBrief({ funds, holdings, groupHoldings, getHoldingP
     return {
       fund,
       amount,
-      profitToday: todayProfits.length ? todayProfits.reduce((sum, value) => sum + value, 0) : null,
-      estimated,
+      profitToday: todayBooks.length ? todayBooks.reduce((sum, profit) => sum + profit.profitToday, 0) : null,
       sector: sectorKeyword(sectorOf(fund.code)),
       stocks: stockData?.holdings || []
     };
@@ -308,17 +340,12 @@ export default function DailyBrief({ funds, holdings, groupHoldings, getHoldingP
 
   const profits = rows.filter((row) => row.profitToday !== null);
   const totalToday = profits.reduce((sum, row) => sum + row.profitToday, 0);
-  const totalAmount = rows.reduce((sum, row) => sum + row.amount, 0);
-  const base = totalAmount - totalToday;
-  const totalPct = base > 0 ? (totalToday / base) * 100 : null;
-  const anyEstimated = profits.some((row) => row.estimated);
   const driver = [...profits]
     .filter((row) => Math.sign(row.profitToday) === Math.sign(totalToday) && row.profitToday !== 0)
     .sort((a, b) => Math.abs(b.profitToday) - Math.abs(a.profitToday))[0];
   const exposure = buildExposure(
     rows.map((row) => ({ name: row.fund.name, value: row.amount, sector: row.sector, stocks: row.stocks }))
   );
-  const topSector = exposure?.concentrated ? exposure.sectors[0] : null;
   const actionItems = items.filter((item) => item.level === 'action');
   const judgeItems = items
     .filter((item) => item.level === 'judge')
@@ -327,89 +354,104 @@ export default function DailyBrief({ funds, holdings, groupHoldings, getHoldingP
   const generalItems = items.filter((item) => item.level === 'general').slice(0, 5);
   const loading = noticeQueries.some((query) => query.isPending) || historyQueries.some((query) => query.isPending);
   const failed = noticeQueries.filter((query) => query.isError).length;
+  const panels = [
+    judgeItems.length && {
+      id: 'judge',
+      label: '影响判断',
+      count: judgeItems.length,
+      body: <Feed items={judgeItems} masked={masked} onRead={setReadingNews} />
+    },
+    generalItems.length && {
+      id: 'notice',
+      label: '公告',
+      count: generalItems.length,
+      body: <Feed items={generalItems} masked={masked} onRead={setReadingNews} />
+    },
+    exposure && {
+      id: 'exposure',
+      label: '组合穿透',
+      body: <ExposureView exposure={exposure} driver={driver} masked={masked} />
+    },
+    {
+      id: 'help',
+      label: '说明',
+      Icon: Info,
+      body: (
+        <ul className={styles.help}>
+          <li>
+            默认规则「跟趋势」：净值跌破 200 日均线 3% 减一半，涨回上方 3% 再买回。跌得异常急时先不减，等弹回 10 日线。
+          </li>
+          <li>每只基金可以在详情的「回测」里换规则，也能看到各规则过去的表现。</li>
+          <li>金额按你的持仓换算，第一次看到时的份额当作满仓。已提交、等确认的买卖会算进去。</li>
+          <li>公告按标题分级，重仓股影响是估算。</li>
+          <li>买卖由你决定，这里不构成投资建议。</li>
+        </ul>
+      )
+    }
+  ].filter(Boolean);
+  const panel = panels.find((item) => item.id === openPanel);
 
   return (
-    <section className={styles.brief} aria-label="今日简报">
-      <div className={styles.head}>
-        <b>今日简报</b>
-        <span className={styles.muted}>{anyEstimated ? '含盘中估值' : '按最新净值'}</span>
-      </div>
-      {profits.length ? (
-        <div className={styles.total}>
-          <b className={cn(styles.totalValue, toneClass(totalToday))}>{masked ? '****' : money(totalToday)}</b>
-          {totalPct !== null ? <span className={toneClass(totalToday)}>{signed(totalPct)}</span> : null}
+    <section className={cn('glass', styles.brief)} aria-labelledby="daily-brief-title">
+      <TodaySignals
+        funds={positions}
+        useEstimate={Boolean(sessionDate)}
+        masked={masked}
+        basis={sessionDate ? '' : isTrading(today) ? '未开盘，按上个净值算' : '休市，按最新净值算'}
+        beforeCutoff={settlement.beforeCutoff}
+        openableCodes={openableCodes}
+        onOpenFund={setDetailCode}
+      />
+      {actionItems.length ? (
+        <div className={styles.alert}>
+          <h3>
+            <TriangleAlert size={14} aria-hidden="true" /> {actionItems.length} 件需要关注
+          </h3>
+          <Feed items={actionItems} masked={masked} onRead={setReadingNews} />
         </div>
-      ) : (
-        <p className={styles.muted}>今日盈亏暂时无法计算，请确认持仓成本和净值。</p>
-      )}
-      <p className={styles.summary}>
-        {driver ? `主要来自${driver.fund.name}${masked ? '' : `（${money(driver.profitToday)}）`}。` : ''}
-        {topSector ? `你 ${percent(topSector.share)} 的资金集中在${topSector.name}。` : ''}
-      </p>
-      <div className={styles.status}>
-        {actionItems.length ? (
-          <span className={styles.statusAction}>
-            <Bell size={13} aria-hidden="true" /> {actionItems.length} 件需要关注
-          </span>
-        ) : loading ? (
-          <span className={styles.muted}>正在检查持仓…</span>
-        ) : (
-          <span className={styles.statusCalm}>
-            <CircleCheck size={13} aria-hidden="true" /> 今天没有需要处理的事项
-          </span>
-        )}
-        {actionItems.length && settlement.beforeCutoff ? (
-          <span className={styles.muted}>
-            <Clock size={13} aria-hidden="true" /> 15:00 前提交按今日净值成交
-          </span>
+      ) : null}
+      <div className={styles.more}>
+        {panels.map(({ id, label, count, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-expanded={panel?.id === id}
+            aria-controls="daily-brief-panel"
+            aria-label={Icon ? label : undefined}
+            title={Icon ? label : undefined}
+            onClick={() => setOpenPanel(panel?.id === id ? null : id)}
+          >
+            {Icon ? <Icon size={15} aria-hidden="true" /> : label}
+            {count ? <b>{count}</b> : null}
+          </button>
+        ))}
+        {loading || failed ? (
+          <span className={styles.muted}>{loading ? '公告加载中…' : `${failed} 只的公告没拿到`}</span>
         ) : null}
       </div>
-
-      {actionItems.length ? (
-        <>
-          <p className={cn(styles.tier, styles.tierAction)}>
-            <TriangleAlert size={14} aria-hidden="true" /> 需要关注
-          </p>
-          <ul className={styles.feed}>
-            {actionItems.map((item) => (
-              <FeedItem key={item.id} item={item} masked={masked} onRead={setReadingNews} />
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {judgeItems.length ? (
-        <details className={styles.fold} open={!actionItems.length}>
-          <summary>
-            <Scale size={14} aria-hidden="true" />
-            <b>影响判断</b>
-            <span className={styles.muted}>{judgeItems.length} 条</span>
-          </summary>
-          <ul className={styles.feed}>
-            {judgeItems.map((item) => (
-              <FeedItem key={item.id} item={item} masked={masked} onRead={setReadingNews} />
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      {generalItems.length ? (
-        <details className={styles.fold}>
-          <summary>
-            <b>一般公告</b>
-            <span className={styles.muted}>{generalItems.length} 条</span>
-          </summary>
-          <ul className={styles.feed}>
-            {generalItems.map((item) => (
-              <FeedItem key={item.id} item={item} masked={masked} onRead={setReadingNews} />
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      {exposure ? <ExposureView exposure={exposure} masked={masked} /> : null}
-      <p className={styles.muted}>
-        {failed ? `${failed} 只基金的公告暂时没拿到。` : ''}
-        公告分级按标题规则判断，归因是估算。仅作提醒，买卖由你决定，不构成投资建议。
-      </p>
+      <div id="daily-brief-panel" className={styles.panel} hidden={!panel}>
+        {panel?.body}
+      </div>
       <NewsReader item={readingNews} onClose={() => setReadingNews(null)} />
+      {detailRow ? (
+        isMobile ? (
+          <MobileFundCardDrawer
+            open
+            onOpenChange={(open) => !open && closeDetail()}
+            blockDrawerClose={confirmingDelete}
+            ignoreNextDrawerCloseRef={ignoreNextDrawerCloseRef}
+            cardSheetRow={detailRow}
+            getFundCardProps={getFundCardProps}
+          />
+        ) : (
+          <FundDetailDialog
+            blockDialogClose={confirmingDelete}
+            cardDialogRow={detailRow}
+            getFundCardProps={getFundCardProps}
+            setCardDialogRow={closeDetail}
+          />
+        )
+      ) : null}
     </section>
   );
 }

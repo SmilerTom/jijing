@@ -1,102 +1,40 @@
 .brief {
-  --brief-warn: #fbbf24;
+  /* 玻璃底比 --border 还亮，分隔线用文字色调淡才看得见 */
+  --brief-line: color-mix(in srgb, var(--text) 11%, transparent);
+  container-type: inline-size;
   margin: 8px 0;
-  padding: 14px 16px;
+  padding: 16px 20px 14px;
   color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   font-size: 13px;
-}
-:global([data-theme='light']) .brief {
-  --brief-warn: #b45309;
-}
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  justify-content: space-between;
-  font-size: 15px;
 }
 .muted {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 12px;
 }
-.head .muted,
-.status .muted,
-summary .muted,
+.more .muted,
 .barHead .muted,
 .overlaps .muted {
   margin: 0;
 }
-.up {
-  color: var(--danger);
+.alert {
+  margin-top: 12px;
 }
-.down {
-  color: var(--success);
-}
-.total {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  align-items: baseline;
-  margin-top: 8px;
-}
-.totalValue {
-  font-size: 28px;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.summary {
-  margin: 6px 0 0;
-  font-size: 14px;
-}
-.summary:empty {
-  display: none;
-}
-.status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  align-items: center;
-  margin-top: 10px;
-}
-.status svg {
-  vertical-align: -2px;
-}
-.statusAction,
-.statusCalm {
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-.statusAction {
-  color: var(--brief-warn);
-  background: color-mix(in srgb, var(--brief-warn) 14%, var(--card));
-}
-.statusCalm {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 12%, var(--card));
-}
-.tier {
+.alert h3 {
   display: flex;
   gap: 6px;
   align-items: center;
-  margin: 14px 0 0;
+  color: var(--danger);
+  font-size: 14px;
   font-weight: 600;
 }
-.tierAction {
-  color: var(--danger);
-}
 .feed {
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .item {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--brief-line);
 }
 .item:first-child {
   border-top: 0;
@@ -121,7 +59,7 @@ summary .muted,
 }
 .item a:focus-visible,
 .item button:focus-visible,
-.fold summary:focus-visible {
+.more button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -137,37 +75,69 @@ summary .muted,
   margin-right: 6px;
   padding: 0 6px;
   border-radius: 5px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 14%, var(--card));
   font-size: 11px;
 }
 .tag_action {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 14%, var(--card));
 }
-.tag_judge {
-  color: var(--brief-warn);
-  background: color-mix(in srgb, var(--brief-warn) 14%, var(--card));
-}
-.tag_general {
-  color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 14%, var(--card));
-}
-.fold {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.fold summary {
+
+/* 更多：一行按钮，点开的内容占满卡片宽度 */
+.more {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 6px;
   align-items: center;
+  margin-top: 12px;
+}
+.more button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 11px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-radius: 9px;
+  font-size: 12px;
   cursor: pointer;
+}
+.more button b {
+  color: var(--text);
+  font-weight: 600;
+}
+.more button:hover {
+  color: var(--text);
+}
+.more button[aria-expanded='true'],
+.more button[aria-expanded='true'] b {
+  color: var(--primary);
+}
+.more button[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.panel {
+  margin-top: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--brief-line);
+}
+.help {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  list-style: disc;
 }
 .bars,
 .overlaps {
   display: grid;
   gap: 8px;
-  margin: 10px 0 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -194,4 +164,9 @@ summary .muted,
 .subhead {
   margin: 12px 0 0;
   font-weight: 600;
+}
+@container (min-width: 760px) {
+  .more button {
+    min-height: 30px;
+  }
 }

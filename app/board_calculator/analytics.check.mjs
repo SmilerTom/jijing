@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import {
-  backtestAgainstHold,
   calendarYearReturns,
   computeMetrics,
   correlation,
   flowsFromTransactions,
   maxDrawdown,
-  replayRollingSignals,
   slicePeriod,
   toAdjustedSeries,
   worstWindows,
@@ -110,31 +108,6 @@ check('相关系数：同向为 1，样本不足返回 null', () => {
   const b = a.map((row) => ({ ...row, nav: row.nav * 2 }));
   near(correlation(a, b), 1, 1e-9);
   assert.equal(correlation(a.slice(0, 10), b), null);
-});
-
-check('涨跌滚仓回放：卖出、买回、止损后停止', () => {
-  const rows = series([1, 1.2, 1.05, 1.0, 1.2, 0.9, 1.5]);
-  const signals = replayRollingSignals(rows, { riseRate: 20, buyDropRate: 10, stopDrawdown: 20, cooldownDays: 0 });
-  assert.deepEqual(
-    signals.map((s) => s.reason),
-    ['sell', 'buy', 'stop']
-  );
-});
-
-check('回测对比一直持有：卖在高点买回低点跑赢，扣费后差额减少', () => {
-  const rows = series([1, 1.2, 1.0, 1.2]);
-  const signals = [
-    { date: rows[1].date, type: 'sell' },
-    { date: rows[2].date, type: 'buy' }
-  ];
-  const free = backtestAgainstHold(rows, signals, { corePercent: 0 });
-  near(free.strategy.totalReturn, 44);
-  near(free.holding.totalReturn, 20);
-  const paid = backtestAgainstHold(rows, signals, { corePercent: 0, buyFee: 0.01, feeForDays: () => 0.005 });
-  assert.ok(paid.strategy.totalReturn < free.strategy.totalReturn);
-  assert.ok(paid.fees > 0);
-  const half = backtestAgainstHold(rows, signals, { corePercent: 50 });
-  near(half.strategy.totalReturn, 32);
 });
 
 console.log(`分析检查：${passed} 项通过`);

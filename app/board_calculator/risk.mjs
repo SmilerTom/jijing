@@ -25,54 +25,6 @@ export function toNavSeries(history = []) {
   return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, nav]) => ({ date, nav }));
 }
 
-/** 风险等级：按最高值回落占止损线的比例划分 */
-export function classifyRisk(state = {}) {
-  const drawdown = Number(state.drawdown);
-  const stopLine = Number(state.stopDrawdown);
-  if (state.mode === 'band' && state.status === 'sell')
-    return { level: 'mid', title: '均线带 · 已到卖出线', note: '可卖出机动仓，底仓不动；这个模式不设止损线。' };
-  if (state.mode === 'band' && state.status === 'buy')
-    return { level: 'low', title: '均线带 · 已到买回线', note: '可买回机动仓；这个模式不设止损线。' };
-  if (state.mode === 'band' && state.status !== 'stopped')
-    return { level: 'neutral', title: '均线带模式', note: '这个模式不设止损线，只按均线上下轨提示。' };
-  if (state.status === 'stopped') return { level: 'neutral', title: '止损后暂停跟踪' };
-  if (state.status === 'cooldown') return { level: 'neutral', title: `冷静期 · 还剩 ${state.remainingDays} 天` };
-  if (!finite(drawdown) || !(stopLine > 0)) return { level: 'neutral', title: '风险待评估' };
-  const remaining = stopLine - drawdown;
-  const ratio = Math.min(1, drawdown / stopLine);
-  if (state.status === 'stop')
-    return {
-      level: 'high',
-      title: '高风险 · 已触发你设定的止损线',
-      ratio,
-      drawdown,
-      stopLine,
-      remaining,
-      summary: `已超过止损线 ${Math.abs(remaining).toFixed(2)}%，止损优先于补仓`
-    };
-  return {
-    level: ratio >= 0.7 ? 'mid' : 'low',
-    title: ratio >= 0.7 ? '中风险 · 接近止损线' : '低风险 · 运行正常',
-    ratio,
-    drawdown,
-    stopLine,
-    remaining,
-    summary: `较跟踪最高 ${Number(state.peakNav).toFixed(4)} 回落，距止损线还差 ${remaining.toFixed(2)}%`
-  };
-}
-
-/** 跟踪起点之后近 N 个交易日相对最高值的回落幅度，用于走势小图 */
-export function drawdownSeries(navs, peakNav, size = 10, startDate = '') {
-  let peak = peakNav > 0 ? peakNav : 0;
-  const series = navs
-    .filter((item) => item.date >= startDate)
-    .map(({ date, nav }) => {
-      peak = Math.max(peak, nav);
-      return { date, drawdown: Math.max(0, (1 - nav / peak) * 100) };
-    });
-  return series.slice(-size);
-}
-
 /** 基金自身的风险走势提醒：连续下跌、回落加速、板块弱于大盘 */
 export function buildRiskAlerts({ navs = [], sectorName, sectorPct, benchmarkPct } = {}) {
   const alerts = [];
@@ -235,7 +187,7 @@ const mulberry32 = (seed) => () => {
  * 未来 N 日走势区间：近 60 日波动率定宽度，板块同类信号的 5 日中位收益定方向，
  * 固定种子模拟路径，保证同一输入结果稳定。
  */
-export function forecastFund({ navs = [], startNav, drift5 = 0, stopNav, days = 5, paths = 2000 } = {}) {
+export function forecastFund({ navs = [], startNav, drift5 = 0, days = 5, paths = 2000 } = {}) {
   const values = navs.map((item) => item.nav).slice(-61);
   const start = Number(startNav) > 0 ? Number(startNav) : values.at(-1);
   if (values.length < 21 || !(start > 0)) return null;
@@ -248,17 +200,12 @@ export function forecastFund({ navs = [], startNav, drift5 = 0, stopNav, days = 
   const random = mulberry32(20260917);
   const normal = () => Math.sqrt(-2 * Math.log(random() || 1e-12)) * Math.cos(2 * Math.PI * random());
   const byDay = Array.from({ length: days }, () => []);
-  let touched = 0;
   for (let path = 0; path < paths; path += 1) {
     let level = 0;
-    let hit = false;
     for (let day = 0; day < days; day += 1) {
       level += drift - (sigma * sigma) / 2 + sigma * normal();
-      const change = (Math.exp(level) - 1) * 100;
-      byDay[day].push(change);
-      if (stopNav > 0 && start * Math.exp(level) <= stopNav) hit = true;
+      byDay[day].push((Math.exp(level) - 1) * 100);
     }
-    if (hit) touched += 1;
   }
   const bands = byDay.map((changes) => {
     const sorted = [...changes].sort((a, b) => a - b);
@@ -281,8 +228,6 @@ export function forecastFund({ navs = [], startNav, drift5 = 0, stopNav, days = 
     high: bands.at(-1).p90,
     annualVol: sigma * Math.sqrt(250) * 100,
     sampleDays: returns.length,
-    belowStop: stopNav > 0 && start <= stopNav,
-    touchStop: stopNav > 0 && start > stopNav ? touched / paths : null,
     scenarios: {
       up: final.filter((value) => value > 2).length / paths,
       flat: final.filter((value) => value >= -2 && value <= 2).length / paths,

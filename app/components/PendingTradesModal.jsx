@@ -41,7 +41,7 @@ export default function PendingTradesModal({ open, trades = [], onClose, onRevok
                     style={{
                       fontWeight: 600,
                       fontSize: '14px',
-                      color: trade.type === 'buy' ? 'var(--danger)' : 'var(--success)'
+                      color: trade.type === 'buy' ? 'var(--trade-buy)' : 'var(--trade-sell)'
                     }}
                   >
                     {trade.type === 'buy' ? '买入' : '卖出'}

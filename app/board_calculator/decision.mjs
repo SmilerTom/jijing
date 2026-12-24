@@ -78,6 +78,36 @@ export function mergeHeldPositions(holdings, groupHoldings) {
   return merged;
 }
 
+/** 已提交、等净值确认的买卖也算进份额，免得当天重复提醒 */
+export const shareWithPending = (share, pendingTrades, code, nav) =>
+  (isArray(pendingTrades) ? pendingTrades : [])
+    .filter((trade) => trade?.fundCode === code)
+    .reduce((sum, trade) => {
+      if (trade.type === 'sell') return sum - (Number(trade.share) || 0);
+      if (trade.type === 'buy') return sum + (Number(trade.share) || Number(trade.amount) / nav || 0);
+      return sum;
+    }, share);
+
+/** 用 since 起记下的买卖倒推当时的份额，换设备后第一次打开也能认出已经减过仓 */
+export const shareBefore = (share, transactions, since) =>
+  (isArray(transactions) ? transactions : [])
+    .filter((item) => !item?.isHistoryOnly && isString(item?.date) && item.date.slice(0, 10) >= since)
+    .reduce((sum, item) => {
+      if (item.type === 'sell') return sum + (Number(item.share) || 0);
+      if (item.type === 'buy') return sum - (Number(item.share) || 0);
+      return sum;
+    }, share);
+
+/**
+ * 这只基金“满仓”是多少份：第一次见到时以当时份额为准，加仓超过它就跟着抬高。
+ * 规则要求减仓时减掉的不改满仓，转强后才知道该买回多少；规则要求拿满时自己减了，说明另有安排，以减后的为准。
+ */
+export function trackFullShare(saved, share, target) {
+  const full = Number(saved?.full) || 0;
+  const next = share >= full || (target >= 1 && share < Number(saved.last)) ? share : full;
+  return saved?.full === next && saved.last === share ? saved : { full: next, last: share };
+}
+
 /**
  * 用全局和指定分组的交易记录按先进先出还原现存批次。
  * 持仓多于记录的部分没有买入日期，单列为 unknownShare，不假设持有天数。

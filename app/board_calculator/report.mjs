@@ -20,8 +20,7 @@ export function buildReportCsv({
   years = [],
   worst = [],
   xirrValue = null,
-  backtest = null,
-  bandMode = true,
+  replay = null,
   rows = [],
   transactions = [],
   signalLog = null
@@ -80,16 +79,17 @@ export function buildReportCsv({
   add();
   add('最差区间(交易日)', '涨跌%', '开始', '结束');
   worst.forEach((item) => add(item.size, num(item.change), item.start, item.end));
-  if (backtest) {
+  if (replay) {
+    const { stats, hold } = replay;
     add();
-    add(`策略回测(${bandMode ? '均线带' : '涨跌滚仓'})`, '当前策略', '一直持有');
-    add('区间', `${backtest.strategy.start}~${backtest.strategy.end}`, '');
-    add('区间收益%', num(backtest.strategy.totalReturn), num(backtest.holding.totalReturn));
-    add('年化%', num(backtest.strategy.annualReturn), num(backtest.holding.annualReturn));
-    add('最大回撤%', num(backtest.strategy.maxDrawdown), num(backtest.holding.maxDrawdown));
-    add('夏普', num(backtest.strategy.sharpe), num(backtest.holding.sharpe));
-    add('交易次数', backtest.trades, 0);
-    add('申赎费用%', num(backtest.fees), 0);
+    add(`规则回测(${replay.rule})`, '按规则', '一直持有');
+    add('区间', `${replay.from}~${replay.to}`, '');
+    add('区间收益%', num(stats.total), num(hold.total));
+    add('年化%', num(stats.annual), num(hold.annual));
+    add('最大回撤%', num(stats.dd), num(hold.dd));
+    add('夏普', num(stats.sharpe), num(hold.sharpe));
+    add('交易次数', stats.trades, 0);
+    add('申赎费用%', num(stats.fees), 0);
   }
   add();
   add('出入金流水', '类型', '金额', '累计');

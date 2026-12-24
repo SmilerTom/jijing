@@ -23,6 +23,7 @@ import FundTrendChart from '../FundTrendChart';
 import FundValuationTrendChart from '../FundValuationTrendChart';
 import FundIntradayChart from '../FundIntradayChart';
 import FundDailyEarnings from '../FundDailyEarnings';
+import FundVerdict from '../FundVerdict';
 import dynamic from 'next/dynamic';
 import { ChevronIcon, CloseIcon, PencilIcon, SettingsIcon, StarIcon, SwitchIcon, LinkIcon } from '../Icons';
 import { getTagThemeBadgeProps } from '../AddTagDialog';
@@ -185,6 +186,7 @@ export default function Index({
   fundCode,
   isHoldingLinked = false,
   todayStr,
+  sessionDate,
   currentTab,
   favorites,
   dcaPlans,
@@ -426,7 +428,7 @@ export default function Index({
         className="row"
         style={{ marginBottom: 10, alignItems: 'center', flexWrap: 'nowrap', alignContent: 'center' }}
       >
-        <div className="title" style={{ flex: '1 1 auto', minWidth: 0 }}>
+        <div className="title" style={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}>
           {!isAdded ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -791,9 +793,7 @@ export default function Index({
                               {profit.profitToday > 0 ? '+' : profit.profitToday < 0 ? '-' : ''}
                               {todayPercentModes?.[f.code]
                                 ? `${Math.abs(
-                                    holding?.cost * holding?.share
-                                      ? (profit.profitToday / (holding.cost * holding.share)) * 100
-                                      : 0
+                                    profit.baseToday > 0 ? (profit.profitToday / profit.baseToday) * 100 : 0
                                   ).toFixed(2)}%`
                                 : `${formatMoney(Math.abs(profit.profitToday))}`}
                             </>
@@ -806,7 +806,7 @@ export default function Index({
                     </Tooltip>
                   ) : (
                     <span className="value muted" style={{ display: 'inline-block' }}>
-                      --
+                      —
                     </span>
                   )}
                 </div>
@@ -890,6 +890,8 @@ export default function Index({
         </div>
       )}
 
+      {layoutMode === 'drawer' && <FundVerdict key={f.code} fund={f} sessionDate={sessionDate} masked={masked} />}
+
       {/* ── 更多信息展开区 ── */}
       <MoreSection
         holding={holding}
@@ -943,7 +945,7 @@ export default function Index({
             <TabsTrigger value="holdings">前10重仓</TabsTrigger>
           </TabsList>
           <TabsContent value="backtest" className="mt-3 outline-none">
-            <BacktestLab key={f.code} fundId={f.code} fund={f} masked={masked} />
+            <BacktestLab key={f.code} fundId={f.code} />
           </TabsContent>
           {hasHoldings ? (
             <TabsContent value="holdings" className="mt-3 outline-none">

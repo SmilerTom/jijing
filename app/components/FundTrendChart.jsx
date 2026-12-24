@@ -35,6 +35,8 @@ const CHART_COLORS = {
     danger: '#f87171',
     success: '#34d399',
     primary: '#22d3ee',
+    buy: '#60a5fa',
+    sell: '#fbbf24',
     muted: '#9ca3af',
     border: '#1f2937',
     text: '#e5e7eb',
@@ -46,6 +48,8 @@ const CHART_COLORS = {
     danger: '#dc2626',
     success: '#059669',
     primary: '#0891b2',
+    buy: '#2563eb',
+    sell: '#92600a',
     muted: '#475569',
     border: '#e2e8f0',
     text: '#0f172a',
@@ -117,7 +121,6 @@ export default function FundTrendChart({
   const upColor = chartColors.danger;
   const downColor = chartColors.success;
   const lineColor = change >= 0 ? upColor : downColor;
-  const primaryColor = chartColors.primary;
 
   const percentageData = useMemo(() => {
     if (!data.length) return [];
@@ -223,7 +226,7 @@ export default function FundTrendChart({
           data: buyPoints,
           borderColor: '#ffffff',
           borderWidth: 1,
-          backgroundColor: primaryColor,
+          backgroundColor: chartColors.buy,
           pointStyle: 'circle',
           pointRadius: 2.5,
           pointHoverRadius: 4,
@@ -237,7 +240,7 @@ export default function FundTrendChart({
           data: sellPoints,
           borderColor: '#ffffff',
           borderWidth: 1,
-          backgroundColor: upColor,
+          backgroundColor: chartColors.sell,
           pointStyle: 'circle',
           pointRadius: 2.5,
           pointHoverRadius: 4,
@@ -246,18 +249,7 @@ export default function FundTrendChart({
         }
       ]
     };
-  }, [
-    data,
-    transactions,
-    lineColor,
-    primaryColor,
-    upColor,
-    chartColors,
-    theme,
-    hiddenGrandSeries,
-    percentageData,
-    range
-  ]);
+  }, [data, transactions, lineColor, chartColors, theme, hiddenGrandSeries, percentageData, range]);
 
   const options = useMemo(() => {
     const colors = getChartThemeColors(theme);
@@ -455,7 +447,7 @@ export default function FundTrendChart({
             ctx.closePath();
           };
 
-          const drawPointLabel = (datasetIndex, index, text, bgColor, textColor = '#ffffff', yOffset = 0) => {
+          const drawPointLabel = (datasetIndex, index, text, yOffset = 0) => {
             const meta = chart.getDatasetMeta(datasetIndex);
             if (!meta.data[index]) return;
             const element = meta.data[index];
@@ -484,12 +476,10 @@ export default function FundTrendChart({
             const top = y - 24;
 
             drawRoundRect(left, top, w, h, radius);
-            ctx.globalAlpha = 0.7;
-            ctx.fillStyle = bgColor;
+            ctx.fillStyle = text === '买入' ? colors.buy : colors.sell;
             ctx.fill();
 
-            ctx.globalAlpha = 0.7;
-            ctx.fillStyle = textColor;
+            ctx.fillStyle = colors.crosshairText;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(text, centerX, top + h / 2);
@@ -524,14 +514,14 @@ export default function FundTrendChart({
                 sellIndex = datasets[sellDatasetIndex].data.findIndex((v) => v !== null && v !== undefined);
               }
               const isCollision = firstBuyIndex === sellIndex;
-              drawPointLabel(buyDatasetIndex, firstBuyIndex, '买入', primaryColor, '#ffffff', isCollision ? -20 : 0);
+              drawPointLabel(buyDatasetIndex, firstBuyIndex, '买入', isCollision ? -20 : 0);
             }
           }
 
           if (!activeElements?.length && sellDatasetIndex !== -1 && datasets[sellDatasetIndex]?.data) {
             const firstSellIndex = datasets[sellDatasetIndex].data.findIndex((v) => v !== null && v !== undefined);
             if (firstSellIndex !== -1) {
-              drawPointLabel(sellDatasetIndex, firstSellIndex, '卖出', '#f87171');
+              drawPointLabel(sellDatasetIndex, firstSellIndex, '卖出');
             }
           }
 
@@ -614,7 +604,6 @@ export default function FundTrendChart({
               if (!isBuyOrSellDataset(ds)) return;
 
               const label = ds.label;
-              const bgColor = label === '买入' ? primaryColor : colors.danger;
 
               // 如果买入/卖出在同一天，买入标签上移避免遮挡
               let yOffset = 0;
@@ -622,7 +611,7 @@ export default function FundTrendChart({
                 yOffset = -20;
               }
 
-              drawPointLabel(dsIndex, element.index, label, bgColor, '#ffffff', yOffset);
+              drawPointLabel(dsIndex, element.index, label, yOffset);
             });
 
             ctx.restore();

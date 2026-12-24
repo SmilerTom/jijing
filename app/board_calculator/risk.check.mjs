@@ -1,13 +1,5 @@
 import assert from 'node:assert/strict';
-import {
-  analyzeSectorTrend,
-  buildRiskAlerts,
-  classifyRisk,
-  drawdownSeries,
-  forecastFund,
-  sectorKeyword,
-  toNavSeries
-} from './risk.mjs';
+import { analyzeSectorTrend, buildRiskAlerts, forecastFund, sectorKeyword, toNavSeries } from './risk.mjs';
 
 let passed = 0;
 const check = (name, test) => {
@@ -17,15 +9,6 @@ const check = (name, test) => {
 };
 const day = (index) => new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10);
 const series = (values) => values.map((nav, index) => ({ date: day(index), nav }));
-
-check('按回落占止损线比例划分风险等级', () => {
-  assert.equal(classifyRisk({ status: 'watch', drawdown: 2, stopDrawdown: 10, peakNav: 1 }).level, 'low');
-  const mid = classifyRisk({ status: 'watch', drawdown: 7.4, stopDrawdown: 10, peakNav: 1.286 });
-  assert.equal(mid.level, 'mid');
-  assert.match(mid.summary, /2\.60%/);
-  assert.equal(classifyRisk({ status: 'stop', drawdown: 10.6, stopDrawdown: 10 }).level, 'high');
-  assert.equal(classifyRisk({ status: 'pending' }).level, 'neutral');
-});
 
 check('净值序列去重、过滤并按日期排序', () => {
   const navs = toNavSeries([
@@ -38,12 +21,6 @@ check('净值序列去重、过滤并按日期排序', () => {
     { date: '2024-01-01', nav: 1 },
     { date: '2024-01-03', nav: 1.2 }
   ]);
-});
-
-check('回落序列以跟踪最高值为基准', () => {
-  const points = drawdownSeries(series([1, 0.95, 0.9]), 1.2, 2);
-  assert.equal(points.length, 2);
-  assert.ok(Math.abs(points[1].drawdown - 25) < 1e-9);
 });
 
 check('连续下跌和板块弱于大盘生成提醒', () => {
@@ -79,17 +56,13 @@ check('持续下跌的板块判为短期下行，并给出同类信号样本', (
 
 check('走势预测结果稳定，区间有序且情景概率合计为 1', () => {
   const navs = series(Array.from({ length: 61 }, (_, index) => 1 + 0.02 * Math.sin(index)));
-  const first = forecastFund({ navs, drift5: -1, stopNav: 0.95 });
-  const second = forecastFund({ navs, drift5: -1, stopNav: 0.95 });
+  const first = forecastFund({ navs, drift5: -1 });
+  const second = forecastFund({ navs, drift5: -1 });
   assert.deepEqual(first, second);
   assert.ok(first.low < first.median && first.median < first.high);
   const { up, flat, down } = first.scenarios;
   assert.ok(Math.abs(up + flat + down - 1) < 1e-9);
-  assert.ok(first.touchStop >= 0 && first.touchStop <= 1);
   assert.equal(forecastFund({ navs: navs.slice(0, 5) }), null);
-  const below = forecastFund({ navs, stopNav: 5 });
-  assert.equal(below.belowStop, true);
-  assert.equal(below.touchStop, null);
 });
 
 check('板块名转资讯关键词', () => {

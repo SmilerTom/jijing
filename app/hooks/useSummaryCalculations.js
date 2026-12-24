@@ -40,7 +40,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
     let totalProfitToday = 0;
     let totalHoldingReturn = 0;
     let totalCost = 0;
-    let totalPrincipalToday = 0;
+    let totalBaseToday = 0;
     let hasHolding = false;
     let hasAnyTodayData = false;
 
@@ -52,7 +52,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
       totalAsset += Math.round(p.amount * 100) / 100;
       if (p.profitToday != null) {
         totalProfitToday += p.profitToday;
-        totalPrincipalToday += p.principalToday || 0;
+        totalBaseToday += p.baseToday;
         hasAnyTodayData = true;
       }
       if (p.profitTotal != null) {
@@ -76,7 +76,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
 
     const roundedTotalProfitToday = Math.round(totalProfitToday * 100) / 100;
     const returnRate = totalCost > 0 ? (totalHoldingReturn / totalCost) * 100 : 0;
-    const todayReturnRate = totalPrincipalToday > 0 ? (roundedTotalProfitToday / totalPrincipalToday) * 100 : 0;
+    const todayReturnRate = totalBaseToday > 0 ? (roundedTotalProfitToday / totalBaseToday) * 100 : 0;
 
     return {
       totalAsset,
@@ -170,7 +170,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
       let totalHoldingReturn = 0;
       let totalCost = 0;
       let totalProfitToday = 0;
-      let totalPrincipalToday = 0;
+      let totalBaseToday = 0;
       let hasAnyTodayData = false;
       let upCount = 0;
       let downCount = 0;
@@ -183,7 +183,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
         totalAsset += Math.round(profit.amount * 100) / 100;
         if (profit.profitToday != null) {
           totalProfitToday += profit.profitToday;
-          totalPrincipalToday += profit.principalToday || 0;
+          totalBaseToday += profit.baseToday;
           hasAnyTodayData = true;
         }
         if (profit.profitTotal !== null) {
@@ -201,7 +201,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
 
       const roundedToday = Math.round(totalProfitToday * 100) / 100;
       const returnRate = totalCost > 0 ? (totalHoldingReturn / totalCost) * 100 : 0;
-      const todayReturnRate = totalPrincipalToday > 0 ? (roundedToday / totalPrincipalToday) * 100 : 0;
+      const todayReturnRate = totalBaseToday > 0 ? (roundedToday / totalBaseToday) * 100 : 0;
       const scopeDaily = mergeAllScopedDailyEarnings(fundDailyEarnings);
       const dailySeries = aggregatePortfolioDailyEarnings(scopeDaily);
       let cum = 0;
@@ -233,7 +233,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
         let totalHoldingReturn = 0;
         let totalCost = 0;
         let totalProfitToday = 0;
-        let totalPrincipalToday = 0;
+        let totalBaseToday = 0;
         let hasAnyTodayData = false;
         let upCount = 0;
         let downCount = 0;
@@ -245,7 +245,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
             totalAsset += Math.round(profit.amount * 100) / 100;
             if (profit.profitToday != null) {
               totalProfitToday += profit.profitToday;
-              totalPrincipalToday += profit.principalToday || 0;
+              totalBaseToday += profit.baseToday;
               hasAnyTodayData = true;
             }
             if (profit.profitTotal !== null) {
@@ -264,7 +264,7 @@ export function useSummaryCalculations({ currentTab, setCurrentTab, getHoldingPr
 
         const roundedToday = Math.round(totalProfitToday * 100) / 100;
         const returnRate = totalCost > 0 ? (totalHoldingReturn / totalCost) * 100 : 0;
-        const todayReturnRate = totalPrincipalToday > 0 ? (roundedToday / totalPrincipalToday) * 100 : 0;
+        const todayReturnRate = totalBaseToday > 0 ? (roundedToday / totalBaseToday) * 100 : 0;
 
         const scopeDaily = isPlainObject(fundDailyEarnings?.[g.id]) ? fundDailyEarnings[g.id] : {};
         const dailySeries = aggregatePortfolioDailyEarnings(scopeDaily);

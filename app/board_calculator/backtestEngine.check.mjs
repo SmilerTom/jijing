@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { optimizeRobust, prepare, robustComboCount, similarOutlook, simulate, todaySignal } from './backtestEngine.mjs';
+import {
+  optimizeRobust,
+  prepare,
+  robustComboCount,
+  similarOutlook,
+  simulate,
+  todaySignal,
+  TREND_STATE,
+  trendSignal,
+  trendStates
+} from './backtestEngine.mjs';
 
 let passed = 0;
 const check = (name, test) => {
@@ -235,6 +245,66 @@ check('相对上次成交价：卖光后继续上涨，基准跟着抬高，从�
       ['buy', 1.32]
     ]
   );
+});
+
+// 前 80 天在 1 附近来回波动，之后按给定净值走
+const calm = Array.from({ length: 80 }, (_, i) => 1 + 0.01 * Math.sin(i));
+const trendRule = { trigger: 'ma', direction: 'trend', n: 60, sell: 3, buy: 3, core: 50, batch: 1, panic: 2.5 };
+const { up, down, dip } = TREND_STATE;
+
+check('跟趋势：越过缓冲带才换状态，中间沿用原来的', () => {
+  const drift = [0.985, 0.975, 0.965, 0.96, 0.985, 1.0, 1.02, 1.035, 1.04];
+  const s = Array.from(trendStates(fund([...calm, ...drift]), { ...trendRule, panic: 0 })).slice(80);
+  assert.deepEqual(s, [up, up, down, down, down, down, down, up, up]);
+});
+
+check('跟趋势：阴跌先减仓，急跌再买回，弹回 10 日均线又减', () => {
+  const slide = Array.from({ length: 20 }, (_, i) => 1 - (i + 1) * 0.003);
+  const crash = [0.9, 0.84, 0.85, 0.88, 0.92, 0.93, 0.93];
+  const data = fund([...calm, ...slide, ...crash]);
+  const s = Array.from(trendStates(data, trendRule)).slice(80);
+  assert.equal(s.slice(0, 20).includes(dip), false); // 平缓阴跌不算急跌
+  assert.deepEqual([s[19], s[21], s.at(-1)], [down, dip, down]);
+  assert.deepEqual(
+    simulate(data, trendRule).log.map((t) => t.type),
+    ['sell', 'buy', 'sell']
+  );
+});
+
+check('跟趋势：从上方直接急跌穿线时不在低点减，等弹回再减', () => {
+  const data = fund([...calm, 0.91, 0.85, 0.86, 0.9, 0.95, 0.97, 0.97]);
+  const s = Array.from(trendStates(data, trendRule)).slice(80);
+  assert.deepEqual([s[0], s[2], s.at(-1)], [dip, dip, down]);
+  const { log } = simulate(data, trendRule);
+  assert.deepEqual(
+    log.map((t) => t.type),
+    ['sell']
+  );
+  assert.ok(log[0].nav > 0.9);
+});
+
+check('跟趋势：改动之后的净值不影响之前的状态', () => {
+  const tail = [0.96, 0.9, 0.82, 0.83, 0.86, 0.9];
+  const before = Array.from(trendStates(fund([...calm, ...tail]), trendRule)).slice(0, 83);
+  const after = Array.from(trendStates(fund([...calm, ...tail.slice(0, 3), 2, 3, 4]), trendRule)).slice(0, 83);
+  assert.deepEqual(after, before);
+});
+
+check('跟趋势的今日信号：给出状态、开始日期，算出的触发价确实会触发', () => {
+  const base = fund([...calm, 0.99, 0.98, 0.972, 0.965, 0.96, 0.957, 0.955, 0.953]);
+  const quote = (nav) => ({ date: '2025-03-30', nav, estimated: true });
+  const now = trendSignal(base, trendRule, quote(0.952));
+  assert.equal(now.state, down);
+  assert.equal(now.since, base.dates[83]); // 0.965 起低于均线 3%
+  assert.equal(now.changedToday, false);
+  assert.ok(now.deviation < -3);
+  assert.equal(trendSignal(base, trendRule, quote(now.upAt * 1.0001)).state, up);
+  assert.equal(trendSignal(base, trendRule, quote(now.upAt * 0.9999)).state, down);
+  const rose = trendSignal(base, trendRule, quote(now.upAt * 1.0001));
+  assert.equal(rose.changedToday, true);
+  assert.equal(trendSignal(base, trendRule, quote(rose.downAt * 1.0001)).state, down); // 已在走弱，回到带内仍算走弱
+  assert.equal(trendSignal(fund(calm.slice(0, 60)), trendRule, quote(1)).state, up);
+  assert.equal(trendSignal(fund(calm.slice(0, 50)), trendRule, quote(1)), null); // 历史不够算均线
 });
 
 console.log(`回测引擎检查：${passed} 项通过`);
