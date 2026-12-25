@@ -13,6 +13,7 @@ export const fundHoldingsQuotes = (fundCode, quoteKey = '') => [
 
 export const marketIndices = () => ['marketIndices'];
 export const fundRanking = (sc) => ['fundRanking', sc];
+export const todayEstimate = (date, codes) => ['todayEstimate', date, codes];
 export const shanghaiIndexDate = () => ['shanghaiIndexDate'];
 
 /** @param {string} fundCode */
