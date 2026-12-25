@@ -1133,7 +1133,7 @@ function fetchSinaEstimateNetworthResponse(code) {
 
   const p = new Promise((resolve, reject) => {
     fundDebugLog('fetchSinaEstimateNetworth start', { code: c });
-    const callbackName = `jsonp_sina_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const callbackName = `jsonp_sina_${c}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const url = `https://stock.finance.sina.com.cn/fundInfo/api/openapi.php/FdFundService.getEstimateNetworthPic?symbol=${c}&callback=${callbackName}`;
 
     const scriptSina = document.createElement('script');
@@ -2532,6 +2532,30 @@ export const fetchFundValuationRanking = async (sort = 3, order = 'desc', page =
   return { Data: data.data };
 };
 
+/** 多只基金的当天盘中估值 { 代码: { pct, time } }，拿不到的不在结果里。指数基金可以批量取，主动基金只能逐只取 */
+export const fetchTodayEstimates = async (codes, date) => {
+  const ofDay = (value) =>
+    value && !isNil(value.gszzl) && String(value.gztime || '').startsWith(date)
+      ? { pct: value.gszzl, time: String(value.gztime).slice(11, 16) }
+      : null;
+  const load = (code, source) =>
+    fetchFundValuationBySource(code, source)
+      .then(ofDay)
+      .catch(() => null);
+  const one = async (code) => (await load(code, 1)) || (await load(code, 2));
+  const pairs = await Promise.all(
+    codes.map(async (code) => [
+      code,
+      await getQueryClient().fetchQuery({
+        queryKey: qk.todayEstimate(date, code),
+        queryFn: () => one(code),
+        staleTime: 15000
+      })
+    ])
+  );
+  return Object.fromEntries(pairs.filter(([, value]) => value));
+};
+
 /**
  * 按涨幅从高到低的基金。接口不允许跨域读取，只能用脚本方式加载，结果在 window.rankData
  * @param {string} sc 接口排序字段，取该项前 1000 名；'all' 取全市场（约 1.8 万只、3MB）
@@ -2675,6 +2699,27 @@ export const fetchSectorNews = async (keyword, size = 5) => {
       source: stripTags(item.mediaName) || '东方财富'
     }))
     .filter((item) => item.title && item.url);
+};
+
+/** 新浪行业和概念板块的当天涨跌幅、资金净流入（元） */
+export const fetchHotSectors = async () => {
+  const lists = await Promise.all(
+    ['industry', 'concept'].map(async (type, fenlei) => {
+      const rows = await requestJsonp(
+        (cb) =>
+          `https://vip.stock.finance.sina.com.cn/quotes_service/api/jsonp.php/${cb}/MoneyFlow.ssl_bkzj_bk?page=1&num=500&sort=avg_changeratio&asc=0&fenlei=${fenlei}`
+      );
+      if (!isArray(rows) || !rows.length) throw new Error('板块数据加载失败');
+      return rows.map((row) => ({
+        sector_id: row.category,
+        sector_type: type,
+        sector_name: row.name,
+        change_pct: Number(row.avg_changeratio) * 100,
+        net_inflow: Number(row.netamount)
+      }));
+    })
+  );
+  return lists.flat();
 };
 
 /** 天天基金基金公告 */
